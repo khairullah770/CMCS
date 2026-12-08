@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./cmcs-design.css";
 
 export const metadata: Metadata = {
   title: "CMCS — Management System",

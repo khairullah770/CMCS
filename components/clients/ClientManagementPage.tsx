@@ -765,7 +765,16 @@ export function ClientManagementPage({
               {filteredClients.map((client) => (
                 <tr
                   key={client.id}
+                  tabIndex={0}
+                  aria-label={`View ${client.name} details`}
+                  aria-selected={selectedId === client.id}
                   onClick={() => setSelectedId(client.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setSelectedId(client.id);
+                    }
+                  }}
                   className={
                     selectedId === client.id ? "client-row-selected" : ""
                   }

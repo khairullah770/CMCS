@@ -654,9 +654,10 @@ export function EquipmentRentalPage({
                 return (
                   <tr key={rental.id}>
                     <td>
-                      <span
+                      <button
+                        type="button"
                         className="invoice-link"
-                        style={{ cursor: "pointer" }}
+                        aria-label={`View rental ${rental.id} details`}
                         onClick={() => {
                           setSelectedRental(rental);
                           setDialogMode("view");
@@ -664,7 +665,7 @@ export function EquipmentRentalPage({
                       >
                         <Package size={14} />
                         {rental.id}
-                      </span>
+                      </button>
                     </td>
                     <td>
                       <div>

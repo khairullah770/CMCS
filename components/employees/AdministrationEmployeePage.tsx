@@ -58,7 +58,7 @@ export function AdministrationEmployeePage({ active, user, onNotify }: { active:
 
   const counts = { total: tasks.length, pending: tasks.filter((task) => task.status === "Pending").length, progress: tasks.filter((task) => task.status === "In Progress").length, completed: tasks.filter((task) => task.status === "Completed").length };
   return <section className="page-section administration-workspace">
-    <PageHeader eyebrow="ADMINISTRATION / OFFICE OPERATIONS" title={`Good morning, ${user.firstName}`} copy="Manage office operations, records, assets, and administrative follow-ups from one workspace." />
+    <PageHeader eyebrow="ADMINISTRATION / OFFICE OPERATIONS" title="Office operations" copy="Manage office operations, records, assets, and administrative follow-ups from one workspace." />
     <div className="stat-grid admin-dashboard-stats">
       <StatCard label="Total tasks" value={String(counts.total)} icon={ClipboardList} />
       <StatCard label="Pending tasks" value={String(counts.pending)} icon={Clock3} />

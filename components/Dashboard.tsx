@@ -626,6 +626,9 @@ export function Dashboard({
 
   return (
     <div className={"app-shell is-visible " + (isHoo ? "heo-shell" : "")}>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <aside
         id="main-navigation"
         className={
@@ -654,11 +657,12 @@ export function Dashboard({
           <ShieldCheck size={14} />{" "}
           {isHoo ? "HEO CONTROL CENTRE" : user.role}
         </div>
-        <nav className="primary-nav">
+        <nav className="primary-nav" aria-label="Primary navigation">
           {navigationItems.map(({ label, icon: Icon }) => (
             <button
               key={label}
               className={"nav-item " + (active === label ? "active" : "")}
+              aria-current={active === label ? "page" : undefined}
               onClick={() => {
                 if (label === "Quotations") {
                   setProductionView("Quotations");
@@ -704,7 +708,7 @@ export function Dashboard({
           aria-label="Close navigation"
         />
       )}
-      <main className="main-content">
+      <main className="main-content" id="main-content">
         <header className="topbar">
           <button
             className="menu-button"

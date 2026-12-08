@@ -254,7 +254,7 @@ function DashboardView({
     <section className="page-section prod-workspace">
       <PageHeader
         eyebrow="PRODUCTION / DASHBOARD"
-        title={`Good morning, ${user.firstName}`}
+        title="Production dashboard"
         copy="Overview of your production projects, tasks, and team attendance."
       />
 

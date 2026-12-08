@@ -32,6 +32,18 @@ import {
 import { staffFunctions, staffSeed } from "../../lib/dummy-data/staff";
 import { RateCardRate, RateCardTemplate } from "../../lib/types";
 import { rateKey, RateMap } from "../../lib/rate-cards";
+import {
+  getScanEngine,
+  FULL_QUAD,
+  FILTER_OPTIONS,
+  blobToDataUrl,
+  imageSize,
+  type Quad as ScanQuad,
+  type ScanFilter as EngineScanFilter,
+  type Rotation as EngineRotation,
+} from "../../lib/scanner-engine";
+import { CropEditor, quadIsValid } from "../scanner/CropEditor";
+import { LiveCamera, type CapturedImage } from "../scanner/LiveCamera";
 
 type Resource = {
   key: string;
@@ -44,24 +56,23 @@ type Resource = {
 
 type ScanPage = {
   id: string;
+  /** Original captured data URL (or uploaded file data URL). */
   dataUrl: string;
+  /** Blob of original capture (for engine processing). Set after capture/upload. */
+  blob?: Blob;
+  width?: number;
+  height?: number;
+  /** Processed/warped/filtered preview data URL. */
   processedDataUrl?: string;
   type: string;
   captured?: boolean;
-  rotation: number;
-  corners?: Point[];
-  filter: ScanFilter;
+  rotation: EngineRotation;
+  /** Quad corners [tl,tr,br,bl] in 0..1 normalised to the original image. */
+  quad?: ScanQuad;
+  filter: EngineScanFilter;
   brightness: number;
   contrast: number;
 };
-
-type Point = { x: number; y: number };
-type ScanFilter =
-  | "Original"
-  | "Auto Enhance"
-  | "Grayscale"
-  | "Black & White"
-  | "Color Enhancement";
 
 type ScannedDocument = {
   id: string;
@@ -109,7 +120,31 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-function dataUrlToBytes(dataUrl: string) {
+function loadImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Unable to preview this image."));
+    image.src = dataUrl;
+  });
+}
+
+/** Process a ScanPage through the engine (warp + rotate + filter) and return the processed data URL. */
+async function processPageWithEngine(page: ScanPage): Promise<string> {
+  if (!page.blob || page.type === "application/pdf") {
+    return page.dataUrl;
+  }
+  const result = await getScanEngine().process(page.blob, {
+    quad: page.quad ?? null,
+    rotation: page.rotation,
+    filter: page.filter,
+    maxEdge: 3000,
+    quality: 0.94,
+  });
+  return blobToDataUrl(result.blob);
+}
+
+function localDataUrlToBytes(dataUrl: string) {
   const base64 = dataUrl.split(",")[1];
   if (!base64) throw new Error("The document data is invalid.");
   const binary = atob(base64);
@@ -123,378 +158,26 @@ function dataUrlToBytes(dataUrl: string) {
 function dataUrlToBlob(dataUrl: string) {
   const [header] = dataUrl.split(",");
   const mime = header.match(/data:([^;]+)/)?.[1] ?? "application/octet-stream";
-  return new Blob([dataUrlToBytes(dataUrl)], { type: mime });
+  return new Blob([localDataUrlToBytes(dataUrl)], { type: mime });
 }
 
-function loadImage(dataUrl: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("Unable to preview this image."));
-    image.src = dataUrl;
-  });
+/** Keep the full image when automatic detection has not found its edges. */
+function defaultQuad(): ScanQuad {
+  return FULL_QUAD;
 }
 
-declare global {
-  interface Window {
-    cv?: {
-      onRuntimeInitialized?: () => void;
-      Mat: new () => any;
-      imread: (source: CanvasImageSource) => any;
-      imshow: (canvas: HTMLCanvasElement, mat: any) => void;
-      cvtColor: (...args: any[]) => void;
-      gaussianBlur: (...args: any[]) => void;
-      Canny: (...args: any[]) => void;
-      findContours: (...args: any[]) => void;
-      contourArea: (contour: any) => number;
-      approxPolyDP: (...args: any[]) => void;
-      arcLength: (...args: any[]) => number;
-      isContourConvex: (contour: any) => boolean;
-      warpPerspective: (...args: any[]) => void;
-      getPerspectiveTransform: (...args: any[]) => any;
-      matFromArray: (...args: any[]) => any;
-      CV_32FC2: number;
-      getPerspectiveTransformCorners: (...args: any[]) => any;
-      waitKey: (delay: number) => void;
-      COLOR_RGBA2GRAY: number;
-      COLOR_RGBA2RGB: number;
-      THRESH_BINARY: number;
-      RETR_LIST: number;
-      CHAIN_APPROX_SIMPLE: number;
-      INTER_CUBIC: number;
-      INTER_LINEAR: number;
-      BORDER_CONSTANT: number;
-      MatVector: new () => any;
-      Scalar: new (...args: number[]) => any;
-      Size: new (width: number, height: number) => any;
-      Point: new (x: number, y: number) => any;
-      SORT_ASCENDING: number;
-      sortCorners: (corners: Point[]) => Point[];
-      outlineContour: (contour: any) => any;
-    };
-  }
-}
+// Legacy correctedPageDataUrl and finishEnhancement removed — processing now done in Worker via processPageWithEngine()
 
-function loadOpenCv() {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.cv?.Mat) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      "script[data-cmcs-opencv]",
-    );
-    if (existing) {
-      existing.addEventListener(
-        "load",
-        () => {
-          if (window.cv?.onRuntimeInitialized) {
-            window.cv.onRuntimeInitialized = () => resolve();
-          } else if (window.cv?.Mat) {
-            resolve();
-          }
-        },
-        { once: true },
-      );
-      existing.addEventListener(
-        "error",
-        () => reject(new Error("OpenCV.js could not be loaded.")),
-        { once: true },
-      );
-      return;
-    }
-    const script = document.createElement("script");
-    script.async = true;
-    script.src = "https://docs.opencv.org/4.10.0/opencv.js";
-    script.dataset.cmcsOpencv = "true";
-    script.onload = () => {
-      if (window.cv?.onRuntimeInitialized) {
-        window.cv.onRuntimeInitialized = () => resolve();
-      } else {
-        resolve();
-      }
-    };
-    script.onerror = () => reject(new Error("OpenCV.js could not be loaded."));
-    document.head.appendChild(script);
-  });
-}
-
-function sortCorners(points: Point[]) {
-  const bySum = [...points].sort((a, b) => a.x + a.y - (b.x + b.y));
-  const byDiff = [...points].sort((a, b) => a.x - a.y - (b.x - b.y));
-  return [bySum[0], byDiff[0], bySum[3], byDiff[3]].map((point) => ({
-    x: Math.round(point.x),
-    y: Math.round(point.y),
-  }));
-}
-
-async function detectDocumentCorners(dataUrl: string): Promise<Point[] | null> {
-  if (!window.cv?.Mat) return null;
-  let source: any = null;
-  let gray: any = null;
-  let blurred: any = null;
-  let edges: any = null;
-  let contours: any = null;
-  let hierarchy: any = null;
-  try {
-    const image = await loadImage(dataUrl);
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
-    canvas.width = Math.round(image.width * scale);
-    canvas.height = Math.round(image.height * scale);
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-    source = window.cv.imread(canvas);
-    gray = new window.cv.Mat();
-    blurred = new window.cv.Mat();
-    edges = new window.cv.Mat();
-    contours = new window.cv.MatVector();
-    hierarchy = new window.cv.Mat();
-    window.cv.cvtColor(source, gray, window.cv.COLOR_RGBA2GRAY);
-    window.cv.gaussianBlur(gray, blurred, new window.cv.Size(5, 5), 0);
-    window.cv.Canny(blurred, edges, 60, 180);
-    window.cv.findContours(
-      edges,
-      contours,
-      hierarchy,
-      window.cv.RETR_LIST,
-      window.cv.CHAIN_APPROX_SIMPLE,
-    );
-
-    let best: Point[] | null = null;
-    let bestArea = 0;
-    for (let index = 0; index < contours.size(); index += 1) {
-      const contour = contours.get(index);
-      const area = window.cv.contourArea(contour);
-      if (area < canvas.width * canvas.height * 0.05) {
-        contour.delete();
-        continue;
-      }
-      const perimeter = window.cv.arcLength(contour, true);
-      for (const epsilon of [0.01, 0.02, 0.03, 0.04]) {
-        const polygon = new window.cv.Mat();
-        window.cv.approxPolyDP(contour, polygon, epsilon * perimeter, true);
-        if (polygon.rows === 4 && window.cv.isContourConvex(polygon)) {
-          const points: Point[] = [];
-          for (let pointIndex = 0; pointIndex < 4; pointIndex += 1) {
-            const point = polygon.intPtr(pointIndex, 0);
-            points.push({
-              x: Math.round((point[0] / canvas.width) * 1000),
-              y: Math.round((point[1] / canvas.height) * 1000),
-            });
-          }
-          if (area > bestArea) {
-            bestArea = area;
-            best = sortCorners(points);
-          }
-        }
-        polygon.delete();
-      }
-      contour.delete();
-    }
-    return best;
-  } catch {
-    return null;
-  } finally {
-    source?.delete();
-    gray?.delete();
-    blurred?.delete();
-    edges?.delete();
-    contours?.delete();
-    hierarchy?.delete();
-  }
-}
-
-async function correctedPageDataUrl(page: ScanPage): Promise<string> {
-  const image = await loadImage(page.dataUrl);
-  const canvas = document.createElement("canvas");
-  let outputWidth = image.width;
-  let outputHeight = image.height;
-
-  if (page.corners?.length === 4) {
-    const cv = window.cv;
-    if (cv?.Mat) {
-      let source: any = null;
-      let destination: any = null;
-      let matrix: any = null;
-      let sourcePoints: any = null;
-      let destinationPoints: any = null;
-      try {
-        const sourceCanvas = document.createElement("canvas");
-        sourceCanvas.width = image.width;
-        sourceCanvas.height = image.height;
-        sourceCanvas.getContext("2d")?.drawImage(image, 0, 0);
-        source = cv.imread(sourceCanvas);
-        destination = new cv.Mat();
-        const normalizedCorners = sortCorners(
-          page.corners.map((point) => ({
-            x: Math.max(0, Math.min(1000, point.x)),
-            y: Math.max(0, Math.min(1000, point.y)),
-          })),
-        );
-        const pixels = normalizedCorners.map((point) => ({
-          x: (point.x / 1000) * image.width,
-          y: (point.y / 1000) * image.height,
-        }));
-        const topWidth = Math.hypot(
-          pixels[1].x - pixels[0].x,
-          pixels[1].y - pixels[0].y,
-        );
-        const bottomWidth = Math.hypot(
-          pixels[2].x - pixels[3].x,
-          pixels[2].y - pixels[3].y,
-        );
-        const leftHeight = Math.hypot(
-          pixels[3].x - pixels[0].x,
-          pixels[3].y - pixels[0].y,
-        );
-        const rightHeight = Math.hypot(
-          pixels[2].x - pixels[1].x,
-          pixels[2].y - pixels[1].y,
-        );
-        outputWidth = Math.round(Math.max(topWidth, bottomWidth));
-        outputHeight = Math.round(Math.max(leftHeight, rightHeight));
-        outputWidth = Math.max(80, Math.min(outputWidth, 2400));
-        outputHeight = Math.max(80, Math.min(outputHeight, 2400));
-        sourcePoints = cv.matFromArray(
-          4,
-          1,
-          cv.CV_32FC2,
-          pixels.flatMap((point) => [point.x, point.y]),
-        );
-        destinationPoints = cv.matFromArray(4, 1, cv.CV_32FC2, [
-          0,
-          0,
-          outputWidth - 1,
-          0,
-          outputWidth - 1,
-          outputHeight - 1,
-          0,
-          outputHeight - 1,
-        ]);
-        matrix = cv.getPerspectiveTransform(sourcePoints, destinationPoints);
-        cv.warpPerspective(
-          source,
-          destination,
-          matrix,
-          new cv.Size(outputWidth, outputHeight),
-        );
-        canvas.width = outputWidth;
-        canvas.height = outputHeight;
-        cv.imshow(canvas, destination);
-        if (page.rotation % 360 !== 0) {
-          const rotatedCanvas = document.createElement("canvas");
-          const quarterTurns = (((page.rotation / 90) % 4) + 4) % 4;
-          const rotated = quarterTurns % 2 === 1;
-          rotatedCanvas.width = rotated ? canvas.height : canvas.width;
-          rotatedCanvas.height = rotated ? canvas.width : canvas.height;
-          const rotatedContext = rotatedCanvas.getContext("2d");
-          if (!rotatedContext)
-            throw new Error("The cropped image could not be rotated.");
-          rotatedContext.translate(
-            rotatedCanvas.width / 2,
-            rotatedCanvas.height / 2,
-          );
-          rotatedContext.rotate((quarterTurns * Math.PI) / 2);
-          rotatedContext.drawImage(
-            canvas,
-            -canvas.width / 2,
-            -canvas.height / 2,
-          );
-          return await finishEnhancement(rotatedCanvas, page);
-        }
-        return await finishEnhancement(canvas, { ...page, rotation: 0 });
-      } finally {
-        source?.delete();
-        destination?.delete();
-        matrix?.delete();
-        sourcePoints?.delete();
-        destinationPoints?.delete();
-      }
-    }
-  }
-
-  const quarterTurns = (((page.rotation / 90) % 4) + 4) % 4;
-  const rotated = quarterTurns % 2 === 1;
-  canvas.width = rotated ? image.height : image.width;
-  canvas.height = rotated ? image.width : image.height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Image processing is unavailable.");
-  context.translate(canvas.width / 2, canvas.height / 2);
-  context.rotate((quarterTurns * Math.PI) / 2);
-  context.drawImage(image, -image.width / 2, -image.height / 2);
-  return finishEnhancement(canvas, page);
-}
-
-async function finishEnhancement(canvas: HTMLCanvasElement, page: ScanPage) {
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) return canvas.toDataURL("image/jpeg", 0.92);
-  if (
-    page.filter !== "Original" ||
-    page.brightness !== 0 ||
-    page.contrast !== 100
-  ) {
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    const data = pixels.data;
-    const contrast =
-      (259 * (page.contrast + 255)) / (255 * (259 - page.contrast));
-    for (let index = 0; index < data.length; index += 4) {
-      let red = data[index];
-      let green = data[index + 1];
-      let blue = data[index + 2];
-      if (page.filter === "Grayscale" || page.filter === "Black & White") {
-        const gray = red * 0.299 + green * 0.587 + blue * 0.114;
-        if (page.filter === "Black & White") {
-          const value = gray > 150 ? 255 : 0;
-          red = green = blue = value;
-        } else {
-          red = green = blue = gray;
-        }
-      }
-      if (
-        page.filter === "Color Enhancement" ||
-        page.filter === "Auto Enhance"
-      ) {
-        const average = (red + green + blue) / 3;
-        red = average + (red - average) * 1.12;
-        green = average + (green - average) * 1.12;
-        blue = average + (blue - average) * 1.12;
-      }
-      const adjustedContrast = contrast * (red - 128) + 128 + page.brightness;
-      data[index] = Math.max(0, Math.min(255, adjustedContrast));
-      data[index + 1] = Math.max(
-        0,
-        Math.min(255, contrast * (green - 128) + 128 + page.brightness),
-      );
-      data[index + 2] = Math.max(
-        0,
-        Math.min(255, contrast * (blue - 128) + 128 + page.brightness),
-      );
-    }
-    context.putImageData(pixels, 0, 0);
-  }
-  return canvas.toDataURL("image/jpeg", 0.92);
-}
+// (dataUrlToBytes and dataUrlToBlob are imported from scanner-engine)
 
 async function pageAsJpeg(page: ScanPage) {
-  const image = await loadImage(page.dataUrl);
-  const quarterTurns = (((page.rotation / 90) % 4) + 4) % 4;
-  const rotated = quarterTurns % 2 === 1;
-  const canvas = document.createElement("canvas");
-  canvas.width = rotated ? image.height : image.width;
-  canvas.height = rotated ? image.width : image.height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Your browser cannot prepare this document.");
-  context.translate(canvas.width / 2, canvas.height / 2);
-  context.rotate((quarterTurns * Math.PI) / 2);
-  context.drawImage(image, -image.width / 2, -image.height / 2);
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+  // Use the processed data URL if available, otherwise the raw one
+  const src = page.processedDataUrl ?? page.dataUrl;
+  const image = await loadImage(src);
+  const bytes = localDataUrlToBytes(src);
   return {
-    bytes: dataUrlToBytes(dataUrl),
-    dimensions: {
-      width: canvas.width,
-      height: canvas.height,
-    } as ImageDimensions,
+    bytes,
+    dimensions: { width: image.width, height: image.height } as ImageDimensions,
   };
 }
 
@@ -523,7 +206,6 @@ async function buildImagePdf(pages: ScanPage[]) {
     }
     return dataUrlToBlob(pages[0].dataUrl);
   }
-
   const jpegPages = await Promise.all(pages.map(pageAsJpeg));
   const pageWidth = 595.28;
   const pageHeight = 841.89;
@@ -677,21 +359,31 @@ export function RateCardTemplatesPage({
   const [scannerError, setScannerError] = useState("");
   const [scannerSaving, setScannerSaving] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
-  const [cameraFacingMode, setCameraFacingMode] = useState<"environment" | "user">("environment");
-  const [cameraSwitchAvailable, setCameraSwitchAvailable] = useState(false);
-  const [adjustingPageId, setAdjustingPageId] = useState<string | null>(null);
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
+  const [editorPreviewMode, setEditorPreviewMode] = useState<"crop" | "result">("crop");
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [replacingPageId, setReplacingPageId] = useState<string | null>(null);
   const [selectedFilter, setSelectedFilter] =
-    useState<ScanFilter>("Auto Enhance");
-  const [processingPageId, setProcessingPageId] = useState<string | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
+    useState<EngineScanFilter>("magic");
+  const [processingPageIds, setProcessingPageIds] = useState<string[]>([]);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
-  const cameraVideoRef = useRef<HTMLVideoElement>(null);
-  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const processingPageIdsRef = useRef(new Set<string>());
+  const previewRunningRef = useRef(new Set<string>());
+  const pendingPageEditsRef = useRef(new Map<string, ScanPage>());
+  const previewTimersRef = useRef(new Map<string, number>());
+  const editRevisionsRef = useRef(new Map<string, number>());
   const defaultRates = useMemo(initialRates, []);
+
+  function beginPageProcessing(pageId: string) {
+    processingPageIdsRef.current.add(pageId);
+    setProcessingPageIds(Array.from(processingPageIdsRef.current));
+  }
+
+  function endPageProcessing(pageId: string) {
+    processingPageIdsRef.current.delete(pageId);
+    setProcessingPageIds(Array.from(processingPageIdsRef.current));
+  }
 
   const resourceByKey = useMemo(() => {
     const all = functions.flatMap(resourcesForFunction);
@@ -729,7 +421,12 @@ export function RateCardTemplatesPage({
   }
 
   function closeScanner() {
-    stopCamera();
+    previewTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    previewTimersRef.current.clear();
+    pendingPageEditsRef.current.clear();
+    editRevisionsRef.current.clear();
+    processingPageIdsRef.current.clear();
+    setProcessingPageIds([]);
     setScannerTemplate(null);
     setScannerName("");
     setScannerPages([]);
@@ -737,151 +434,31 @@ export function RateCardTemplatesPage({
     setScannerError("");
     setScannerSaving(false);
     setCameraOpen(false);
-    setCameraSwitchAvailable(false);
-    setAdjustingPageId(null);
     setEditingPageId(null);
     setPreviewPageId(null);
     setReplacingPageId(null);
   }
 
-  function stopCamera() {
-    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-    cameraStreamRef.current = null;
-    if (cameraVideoRef.current) {
-      cameraVideoRef.current.srcObject = null;
-    }
-  }
-
-  async function openLiveCamera(facingMode: "environment" | "user" = cameraFacingMode) {
-    setScannerError("");
-    if (typeof window !== "undefined" && !window.isSecureContext) {
-      setCameraOpen(false);
-      setScannerError(
-        "Camera access requires HTTPS. Open this app through https://192.168.7.125:3000 or https://localhost:3000.",
-      );
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setScannerError(
-        "Live camera preview is not supported here. Use HTTPS or a current Chrome browser.",
-      );
-      return;
-    }
-
-    stopCamera();
-    try {
-      setCameraFacingMode(facingMode);
-      setCameraOpen(true);
-
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facingMode },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-          audio: false,
-        });
-      } catch (error) {
-        if (
-          error instanceof DOMException &&
-          ["OverconstrainedError", "NotFoundError"].includes(error.name)
-        ) {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-          });
-        } else {
-          throw error;
-        }
-      }
-
-      cameraStreamRef.current = stream;
-      const attachStream = () => {
-        if (!cameraVideoRef.current) return;
-        cameraVideoRef.current.srcObject = stream;
-        void cameraVideoRef.current.play().catch(() => {
-          setScannerError("The camera preview could not start. Tap the screen and try again.");
-        });
-      };
-      window.setTimeout(attachStream, 50);
-      window.setTimeout(attachStream, 250);
-
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        setCameraSwitchAvailable(
-          devices.filter((device) => device.kind === "videoinput").length > 1,
-        );
-      } catch {
-        setCameraSwitchAvailable(false);
-      }
-    } catch (error) {
-      setCameraOpen(false);
-      if (error instanceof DOMException) {
-        switch (error.name) {
-          case "NotAllowedError":
-          case "PermissionDeniedError":
-            setScannerError(
-              "Camera permission was denied. Allow camera access in Chrome site settings, then try again.",
-            );
-            break;
-          case "NotFoundError":
-            setScannerError("No camera was found on this device.");
-            break;
-          case "NotReadableError":
-            setScannerError("The camera is busy or unavailable. Close other apps using it and try again.");
-            break;
-          case "AbortError":
-            setScannerError("Camera access was interrupted. Please try again.");
-            break;
-          default:
-            setScannerError("The camera could not be opened. Check permissions and try again.");
-        }
-      } else {
-        setScannerError("The camera could not be opened.");
-      }
-    }
-  }
-
-  function captureCameraPage() {
-    const video = cameraVideoRef.current;
-    if (!video || video.readyState < 2) {
-      setScannerError(
-        "The camera is still starting. Please wait and try again.",
-      );
-      return;
-    }
-    const canvas = document.createElement("canvas");
-    const maxWidth = 1600;
-    const scale = Math.min(1, maxWidth / video.videoWidth);
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    const context = canvas.getContext("2d");
-    if (!context) {
-      setScannerError("The camera image could not be prepared.");
-      return;
-    }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+  /** Handle a capture from the LiveCamera component. */
+  function handleCameraCapture(captured: CapturedImage) {
     const page: ScanPage = {
       id: `capture-${Date.now()}-${Math.random()}`,
-      dataUrl,
+      dataUrl: URL.createObjectURL(captured.blob),
+      blob: captured.blob,
+      width: captured.width,
+      height: captured.height,
       type: "image/jpeg",
       captured: true,
-      rotation: 0,
-      filter: "Auto Enhance",
+      rotation: 0 as EngineRotation,
+      quad: captured.quad ?? undefined,
+      filter: "magic" as EngineScanFilter,
       brightness: 0,
       contrast: 100,
     };
     setScannerPages((current) => [...current, page]);
-    setProcessingPageId(page.id);
+    setCameraOpen(false);
     void processCapturedPage(page);
   }
-
-  useEffect(() => {
-    return () => stopCamera();
-  }, []);
 
   function openScanner(template: RateCardTemplate, existing?: ScannedDocument) {
     setScannerTemplate(template);
@@ -914,15 +491,22 @@ export function RateCardTemplatesPage({
         );
       }
       const pages = await Promise.all(
-        files.map(async (file) => ({
-          id: `${file.name}-${file.lastModified}-${Math.random()}`,
-          dataUrl: await readFileAsDataUrl(file),
-          type: file.type,
-          rotation: 0,
-          filter: "Auto Enhance" as ScanFilter,
-          brightness: 0,
-          contrast: 100,
-        })),
+        files.map(async (file) => {
+          const dataUrl = await readFileAsDataUrl(file);
+          const dimensions =
+            file.type === "application/pdf" ? {} : await imageSize(file);
+          return {
+            id: `${file.name}-${file.lastModified}-${Math.random()}`,
+            dataUrl,
+            blob: file,
+            ...dimensions,
+            type: file.type,
+            rotation: 0 as EngineRotation,
+            filter: "magic" as EngineScanFilter,
+            brightness: 0,
+            contrast: 100,
+          };
+        }),
       );
       setScannerPages((current) => [...current, ...pages]);
       pages.forEach((page) => {
@@ -946,20 +530,22 @@ export function RateCardTemplatesPage({
     }
     try {
       const dataUrl = await readFileAsDataUrl(file);
+      const dimensions = await imageSize(file);
       const replacement: ScanPage = {
         id: pageId,
         dataUrl,
+        blob: file,
+        ...dimensions,
         type: file.type,
         captured: false,
-        rotation: 0,
-        filter: "Original",
+        rotation: 0 as EngineRotation,
+        filter: "original" as EngineScanFilter,
         brightness: 0,
         contrast: 100,
       };
       setScannerPages((current) =>
         current.map((page) => (page.id === pageId ? replacement : page)),
       );
-      setProcessingPageId(pageId);
       await processCapturedPage(replacement);
     } catch (error) {
       setScannerError(
@@ -973,6 +559,15 @@ export function RateCardTemplatesPage({
   }
 
   function removeScannerPage(pageId: string) {
+    const timer = previewTimersRef.current.get(pageId);
+    if (timer) window.clearTimeout(timer);
+    previewTimersRef.current.delete(pageId);
+    pendingPageEditsRef.current.delete(pageId);
+    editRevisionsRef.current.set(
+      pageId,
+      (editRevisionsRef.current.get(pageId) ?? 0) + 1,
+    );
+    if (processingPageIdsRef.current.has(pageId)) endPageProcessing(pageId);
     setScannerPages((current) => current.filter((page) => page.id !== pageId));
   }
 
@@ -980,7 +575,7 @@ export function RateCardTemplatesPage({
     setScannerPages((current) =>
       current.map((page) =>
         page.id === pageId
-          ? { ...page, rotation: (page.rotation + 90) % 360 }
+          ? { ...page, rotation: ((page.rotation + 90) % 360) as EngineRotation }
           : page,
       ),
     );
@@ -988,7 +583,7 @@ export function RateCardTemplatesPage({
 
   async function downloadScannerPage(page: ScanPage) {
     try {
-      const dataUrl = await correctedPageDataUrl(page);
+      const dataUrl = page.processedDataUrl ?? page.dataUrl;
       const link = window.document.createElement("a");
       link.href = dataUrl;
       link.download = `${scannerName.trim().replace(/[^\w-]+/g, "-") || "scanned-page"}-page-${scannerPages.indexOf(page) + 1}.jpg`;
@@ -999,19 +594,27 @@ export function RateCardTemplatesPage({
   }
 
   async function processCapturedPage(page: ScanPage) {
-    setProcessingPageId(page.id);
+    const revision = (editRevisionsRef.current.get(page.id) ?? 0) + 1;
+    editRevisionsRef.current.set(page.id, revision);
+    pendingPageEditsRef.current.set(page.id, page);
+    beginPageProcessing(page.id);
+    previewRunningRef.current.add(page.id);
     try {
-      await loadOpenCv();
-      const corners = await detectDocumentCorners(page.dataUrl);
+      const engine = getScanEngine();
+      await engine.init();
+      let detectedQuad = page.quad ?? null;
+      if (page.blob && engine.ready) {
+        const result = await engine.detectBlob(page.blob);
+        detectedQuad = result?.quad ?? null;
+      }
+      if (editRevisionsRef.current.get(page.id) !== revision) return;
+      const updated: ScanPage = { ...page, quad: detectedQuad ?? page.quad };
+      pendingPageEditsRef.current.set(page.id, updated);
       setScannerPages((current) =>
-        current.map((item) =>
-          item.id === page.id
-            ? { ...item, corners: corners ?? item.corners }
-            : item,
-        ),
+        current.map((item) => (item.id === page.id ? { ...item, quad: updated.quad } : item)),
       );
-      const updated = { ...page, corners: corners ?? page.corners };
-      const processed = await correctedPageDataUrl(updated);
+      const processed = await processPageWithEngine(updated);
+      if (editRevisionsRef.current.get(page.id) !== revision) return;
       setScannerPages((current) =>
         current.map((item) =>
           item.id === page.id ? { ...item, processedDataUrl: processed } : item,
@@ -1019,82 +622,116 @@ export function RateCardTemplatesPage({
       );
     } catch (error) {
       setScannerError(
-        error instanceof Error
-          ? error.message
-          : "This page could not be processed.",
+        error instanceof Error ? error.message : "This page could not be processed.",
       );
     } finally {
-      setProcessingPageId(null);
+      previewRunningRef.current.delete(page.id);
+      if (editRevisionsRef.current.get(page.id) === revision) {
+        pendingPageEditsRef.current.delete(page.id);
+        endPageProcessing(page.id);
+      } else if (
+        pendingPageEditsRef.current.has(page.id) &&
+        !previewTimersRef.current.has(page.id)
+      ) {
+        schedulePagePreview(page.id, 0);
+      }
     }
   }
 
-  async function updateProcessedPage(
+  function schedulePagePreview(pageId: string, delay = 250) {
+    const previousTimer = previewTimersRef.current.get(pageId);
+    if (previousTimer) window.clearTimeout(previousTimer);
+
+    const timer = window.setTimeout(() => {
+      previewTimersRef.current.delete(pageId);
+      if (previewRunningRef.current.has(pageId)) return;
+
+      const latest = pendingPageEditsRef.current.get(pageId);
+      if (!latest) {
+        endPageProcessing(pageId);
+        return;
+      }
+
+      const revision = editRevisionsRef.current.get(pageId) ?? 0;
+      previewRunningRef.current.add(pageId);
+      void processPageWithEngine(latest)
+        .then((processed) => {
+          if (editRevisionsRef.current.get(pageId) !== revision) return;
+          setScannerPages((items) =>
+            items.map((item) =>
+              item.id === pageId
+                ? { ...latest, processedDataUrl: processed }
+                : item,
+            ),
+          );
+        })
+        .catch((error) => {
+          if (editRevisionsRef.current.get(pageId) === revision) {
+            setScannerError(
+              error instanceof Error
+                ? error.message
+                : "The page preview could not be updated.",
+            );
+          }
+        })
+        .finally(() => {
+          previewRunningRef.current.delete(pageId);
+          if (editRevisionsRef.current.get(pageId) !== revision) {
+            if (
+              pendingPageEditsRef.current.has(pageId) &&
+              !previewTimersRef.current.has(pageId)
+            ) {
+              schedulePagePreview(pageId, 0);
+            }
+            return;
+          }
+          pendingPageEditsRef.current.delete(pageId);
+          endPageProcessing(pageId);
+        });
+    }, delay);
+    previewTimersRef.current.set(pageId, timer);
+  }
+
+  function updateProcessedPage(
     pageId: string,
     updates: Partial<ScanPage>,
   ) {
-    setProcessingPageId(pageId);
-    const current = scannerPages.find((page) => page.id === pageId);
+    const current =
+      pendingPageEditsRef.current.get(pageId) ??
+      scannerPages.find((page) => page.id === pageId);
     if (!current) return;
-    try {
-      const updated = { ...current, ...updates };
-      const processed = await correctedPageDataUrl(updated);
-      setScannerPages((items) =>
-        items.map((item) =>
-          item.id === pageId
-            ? { ...updated, processedDataUrl: processed }
-            : item,
-        ),
-      );
-    } catch {
-      setScannerError("The page preview could not be updated.");
-    } finally {
-      setProcessingPageId(null);
-    }
+    const updated = { ...current, ...updates };
+    const revision = (editRevisionsRef.current.get(pageId) ?? 0) + 1;
+    editRevisionsRef.current.set(pageId, revision);
+    pendingPageEditsRef.current.set(pageId, updated);
+    setScannerPages((items) =>
+      items.map((item) => (item.id === pageId ? { ...item, ...updates } : item)),
+    );
+    beginPageProcessing(pageId);
+    schedulePagePreview(pageId);
   }
 
   function retakeCameraPage(pageId: string) {
     removeScannerPage(pageId);
     setCameraOpen(true);
-    void openLiveCamera();
   }
 
-  function updateCorner(
-    pageId: string,
-    cornerIndex: number,
-    event: React.PointerEvent<SVGCircleElement>,
-  ) {
-    const svg = event.currentTarget.ownerSVGElement;
-    if (!svg) return;
-    const rect = svg.getBoundingClientRect();
-    const x = Math.max(
-      0,
-      Math.min(1000, ((event.clientX - rect.left) / rect.width) * 1000),
-    );
-    const y = Math.max(
-      0,
-      Math.min(1000, ((event.clientY - rect.top) / rect.height) * 1000),
-    );
-    const page = scannerPages.find((item) => item.id === pageId);
-    if (!page) return;
-    const corners = [...(page.corners ?? defaultScannerCorners())];
-    corners[cornerIndex] = { x: Math.round(x), y: Math.round(y) };
-    setScannerPages((current) =>
-      current.map((item) => (item.id === pageId ? { ...item, corners } : item)),
-    );
-    void updateProcessedPage(pageId, { corners });
+  // Corner updates handled by CropEditor via updateQuad()
+
+  function defaultScannerCorners(): ScanQuad {
+    return defaultQuad();
   }
 
-  function defaultScannerCorners(): Point[] {
-    return [
-      { x: 80, y: 80 },
-      { x: 920, y: 80 },
-      { x: 920, y: 920 },
-      { x: 80, y: 920 },
-    ];
+  function updateQuad(pageId: string, newQuad: ScanQuad) {
+    updateProcessedPage(pageId, { quad: newQuad });
   }
 
   async function saveScannedDocument() {
     const trimmedName = scannerName.trim();
+    if (processingPageIdsRef.current.size) {
+      setScannerError("Wait for page processing to finish before saving.");
+      return;
+    }
     if (!scannerTemplate || !trimmedName || !scannerPages.length) {
       setScannerError("Enter a document name and add at least one page.");
       return;
@@ -1141,7 +778,7 @@ export function RateCardTemplatesPage({
       for (let index = 0; index < scannerPages.length; index += 1) {
         if (index > 0) pdf.addPage("a4");
         const page = scannerPages[index];
-        const processed = await correctedPageDataUrl(page);
+        const processed = page.processedDataUrl ?? page.dataUrl;
         const image = await loadImage(processed);
         const pageWidth = pdf.internal.pageSize.getWidth();
         const pageHeight = pdf.internal.pageSize.getHeight();
@@ -1662,71 +1299,78 @@ export function RateCardTemplatesPage({
               </div>
               <div className="rate-document-editor-body">
                 <div className="rate-document-editor-stage">
-                  <img
-                    src={editingPage.processedDataUrl ?? editingPage.dataUrl}
-                    alt="Page being edited"
-                  />
-                  <svg
-                    className="rate-document-corner-overlay"
-                    viewBox="0 0 1000 1000"
-                    preserveAspectRatio="none"
-                  >
-                    <polygon
-                      points={(editingPage.corners ?? defaultScannerCorners())
-                        .map((point) => `${point.x},${point.y}`)
-                        .join(" ")}
+                  <div className="rate-document-editor-preview-tabs" role="group" aria-label="Page preview mode">
+                    <button
+                      type="button"
+                      aria-pressed={editorPreviewMode === "crop"}
+                      className={editorPreviewMode === "crop" ? "active" : ""}
+                      onClick={() => setEditorPreviewMode("crop")}
+                    >
+                      Crop
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={editorPreviewMode === "result"}
+                      className={editorPreviewMode === "result" ? "active" : ""}
+                      disabled={!editingPage.processedDataUrl}
+                      onClick={() => setEditorPreviewMode("result")}
+                    >
+                      Result
+                    </button>
+                  </div>
+                  {editorPreviewMode === "crop" ? (
+                    <div className="rate-document-editor-crop-stage">
+                      <CropEditor
+                        src={editingPage.dataUrl}
+                        width={editingPage.width ?? 800}
+                        height={editingPage.height ?? 600}
+                        quad={editingPage.quad ?? defaultScannerCorners()}
+                        onChange={(q) => updateQuad(editingPage.id, q)}
+                      />
+                    </div>
+                  ) : editingPage.processedDataUrl ? (
+                    <img
+                      className="rate-document-editor-result"
+                      src={editingPage.processedDataUrl}
+                      alt="Processed scanned page"
                     />
-                    {(editingPage.corners ?? defaultScannerCorners()).map(
-                      (point, cornerIndex) => (
-                        <circle
-                          key={cornerIndex}
-                          cx={point.x}
-                          cy={point.y}
-                          r="18"
-                          onPointerDown={(event) =>
-                            event.currentTarget.setPointerCapture(
-                              event.pointerId,
-                            )
-                          }
-                          onPointerMove={(event) => {
-                            if (
-                              event.currentTarget.hasPointerCapture(
-                                event.pointerId,
-                              )
-                            ) {
-                              updateCorner(editingPage.id, cornerIndex, event);
-                            }
-                          }}
-                          onPointerUp={(event) => {
-                            if (
-                              event.currentTarget.hasPointerCapture(
-                                event.pointerId,
-                              )
-                            ) {
-                              event.currentTarget.releasePointerCapture(
-                                event.pointerId,
-                              );
-                            }
-                          }}
-                        />
-                      ),
-                    )}
-                  </svg>
+                  ) : (
+                    <p className="rate-document-preview-empty">Processing preview…</p>
+                  )}
                 </div>
                 <aside className="rate-document-editor-tools">
                   <div className="rate-document-editor-tools-row">
                     <button
                       type="button"
                       className="button button-secondary"
+                      disabled={processingPageIds.includes(editingPage.id)}
                       onClick={async () => {
-                        setProcessingPageId(editingPage.id);
-                        const corners = await detectDocumentCorners(
-                          editingPage.dataUrl,
-                        );
-                        await updateProcessedPage(editingPage.id, {
-                          corners: corners ?? defaultScannerCorners(),
-                        });
-                        setProcessingPageId(null);
+                        if (!editingPage.blob) return;
+                        beginPageProcessing(editingPage.id);
+                        let previewScheduled = false;
+                        try {
+                          const engine = getScanEngine();
+                          await engine.init();
+                          const result = await engine.detectBlob(editingPage.blob);
+                          if (result?.quad) {
+                            updateProcessedPage(editingPage.id, {
+                              quad: result.quad,
+                            });
+                            previewScheduled = true;
+                          } else {
+                            setScannerError("No clear document edges found.");
+                          }
+                        } catch (error) {
+                          setScannerError(
+                            error instanceof Error
+                              ? error.message
+                              : "Automatic detection failed.",
+                          );
+                        } finally {
+                          if (!previewScheduled) {
+                              endPageProcessing(editingPage.id);
+                          }
+                        }
                       }}
                     >
                       <ScanLine size={14} /> Auto Detect
@@ -1736,20 +1380,20 @@ export function RateCardTemplatesPage({
                       className="button button-secondary"
                       onClick={() =>
                         void updateProcessedPage(editingPage.id, {
-                          corners: defaultScannerCorners(),
+                          quad: FULL_QUAD,
                         })
                       }
                     >
-                      <Maximize2 size={14} /> Manual Crop
+                      <Maximize2 size={14} /> Full Page
                     </button>
                     <button
                       type="button"
                       className="button button-secondary"
                       onClick={() =>
                         void updateProcessedPage(editingPage.id, {
-                          corners: undefined,
-                          rotation: 0,
-                          filter: "Original",
+                          quad: undefined,
+                          rotation: 0 as EngineRotation,
+                          filter: "original" as EngineScanFilter,
                           brightness: 0,
                           contrast: 100,
                         })
@@ -1762,7 +1406,7 @@ export function RateCardTemplatesPage({
                       className="button button-secondary"
                       onClick={() =>
                         void updateProcessedPage(editingPage.id, {
-                          rotation: (editingPage.rotation + 90) % 360,
+                          rotation: ((editingPage.rotation + 90) % 360) as EngineRotation,
                         })
                       }
                     >
@@ -1772,25 +1416,18 @@ export function RateCardTemplatesPage({
                   <div>
                     <span className="eyebrow">IMAGE FILTER</span>
                     <div className="rate-document-filter-list">
-                      {(
-                        [
-                          "Original",
-                          "Auto Enhance",
-                          "Grayscale",
-                          "Black & White",
-                        ] as ScanFilter[]
-                      ).map((filter) => (
+                      {FILTER_OPTIONS.map(({ value, label }) => (
                         <button
                           type="button"
-                          key={filter}
+                          key={value}
                           className={
-                            editingPage.filter === filter ? "selected" : ""
+                            editingPage.filter === value ? "selected" : ""
                           }
                           onClick={() =>
-                            void updateProcessedPage(editingPage.id, { filter })
+                            void updateProcessedPage(editingPage.id, { filter: value })
                           }
                         >
-                          {filter}
+                          {label}
                         </button>
                       ))}
                     </div>
@@ -1829,7 +1466,12 @@ export function RateCardTemplatesPage({
                       }
                     />
                   </label>
-                  {processingPageId === editingPage.id && (
+                  {scannerError && (
+                    <div className="rate-document-scanner-error" role="alert">
+                      <FileText size={15} /> {scannerError}
+                    </div>
+                  )}
+                  {processingPageIds.includes(editingPage.id) && (
                     <small className="rate-document-processing">
                       Updating preview...
                     </small>
@@ -1858,50 +1500,17 @@ export function RateCardTemplatesPage({
         <div className="rate-document-scanner">
           <div className="rate-document-scanner-main">
             {cameraOpen && (
-              <section className="rate-document-camera panel">
-                <video ref={cameraVideoRef} playsInline muted />
-                <div
-                  className="rate-document-camera-guide"
-                  aria-hidden="true"
-                />
-                <div className="rate-document-camera-controls">
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    onClick={() => {
-                      stopCamera();
-                      setCameraOpen(false);
-                      setCameraSwitchAvailable(false);
-                    }}
-                  >
-                    <X size={15} /> Close
-                  </button>
-                  <button
-                    type="button"
-                    className="rate-document-capture"
-                    aria-label="Capture document"
-                    onClick={captureCameraPage}
-                  >
-                    <span />
-                  </button>
-                  {cameraSwitchAvailable ? (
-                    <button
-                      type="button"
-                      className="button rate-document-camera-switch"
-                      onClick={() =>
-                        void openLiveCamera(
-                          cameraFacingMode === "environment" ? "user" : "environment",
-                        )
-                      }
-                    >
-                      <RotateCw size={15} />
-                      {cameraFacingMode === "environment" ? "Front" : "Rear"}
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-                </div>
-              </section>
+              <LiveCamera
+                pageCount={scannerPages.length}
+                onCapture={handleCameraCapture}
+                onFiles={(files) => {
+                  const dt = new DataTransfer();
+                  files.forEach((f) => dt.items.add(f));
+                  void addScannerFiles(dt.files);
+                  setCameraOpen(false);
+                }}
+                onClose={() => setCameraOpen(false)}
+              />
             )}
             <section className="panel rate-document-scanner-toolbar">
               <div>
@@ -1920,7 +1529,7 @@ export function RateCardTemplatesPage({
                 <button
                   type="button"
                   className="button button-primary"
-                  onClick={() => void openLiveCamera()}
+                  onClick={() => setCameraOpen(true)}
                 >
                   <Camera size={15} /> Take photo
                 </button>
@@ -1931,17 +1540,6 @@ export function RateCardTemplatesPage({
                 >
                   <Upload size={15} /> Upload document
                 </button>
-                <input
-                  ref={cameraInputRef}
-                  className="rate-document-hidden-input"
-                  type="file"
-                  accept="image/jpeg,image/png"
-                  capture="environment"
-                  onChange={(event) => {
-                    void addScannerFiles(event.target.files);
-                    event.currentTarget.value = "";
-                  }}
-                />
                 <input
                   ref={uploadInputRef}
                   className="rate-document-hidden-input"
@@ -2003,7 +1601,10 @@ export function RateCardTemplatesPage({
                             className="icon-button"
                             title="Edit page"
                             aria-label={`Edit page ${index + 1}`}
-                            onClick={() => setEditingPageId(page.id)}
+                            onClick={() => {
+                              setEditorPreviewMode("crop");
+                              setEditingPageId(page.id);
+                            }}
                           >
                             <Edit3 size={15} />
                           </button>
@@ -2035,7 +1636,7 @@ export function RateCardTemplatesPage({
                             aria-label={`Rotate page ${index + 1}`}
                             onClick={() =>
                               void updateProcessedPage(page.id, {
-                                rotation: (page.rotation + 90) % 360,
+                                rotation: ((page.rotation + 90) % 360) as EngineRotation,
                               })
                             }
                           >
@@ -2115,10 +1716,17 @@ export function RateCardTemplatesPage({
                 type="button"
                 className="button button-primary"
                 onClick={() => void saveScannedDocument()}
-                disabled={scannerSaving}
+                disabled={
+                  scannerSaving ||
+                  processingPageIds.length > 0
+                }
               >
                 <Save size={14} />{" "}
-                {scannerSaving ? "Saving..." : "Save document"}
+                {scannerSaving
+                  ? "Saving..."
+                  : processingPageIds.length
+                    ? "Processing pages..."
+                    : "Save document"}
               </button>
             </div>
           </aside>

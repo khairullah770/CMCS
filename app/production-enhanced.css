@@ -5,26 +5,23 @@
 
 /* ── Production Workspace Variables ── */
 .prod-workspace {
-  --prod-primary: #1d4ed8;
-  --prod-primary-light: #3b82f6;
-  --prod-secondary: #0f8a9d;
-  --prod-success: #16a34a;
-  --prod-warning: #f59e0b;
-  --prod-danger: #dc2626;
-  --prod-purple: #7c3aed;
-  --prod-ink: #0f172a;
-  --prod-ink-light: #334155;
-  --prod-muted: #64748b;
-  --prod-border: #e2e8f0;
-  --prod-bg: #f8fafc;
-  --prod-card-bg: #ffffff;
-  --prod-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --prod-shadow:
-    0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.08);
-  --prod-shadow-lg:
-    0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --prod-shadow-xl:
-    0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --prod-primary: var(--cmcs-color-primary);
+  --prod-primary-light: var(--cmcs-color-primary-hover);
+  --prod-secondary: var(--cmcs-color-brand);
+  --prod-success: var(--cmcs-color-brand);
+  --prod-warning: var(--cmcs-color-warning);
+  --prod-danger: var(--cmcs-color-danger);
+  --prod-purple: var(--cmcs-color-primary);
+  --prod-ink: var(--cmcs-color-ink);
+  --prod-ink-light: var(--cmcs-color-ink-soft);
+  --prod-muted: var(--cmcs-color-muted);
+  --prod-border: var(--cmcs-color-line);
+  --prod-bg: var(--cmcs-color-canvas);
+  --prod-card-bg: var(--cmcs-color-surface);
+  --prod-shadow-sm: var(--cmcs-shadow-card);
+  --prod-shadow: var(--cmcs-shadow-card);
+  --prod-shadow-lg: 0 4px 12px rgba(16, 24, 40, 0.08);
+  --prod-shadow-xl: 0 8px 20px rgba(16, 24, 40, 0.1);
 }
 
 /* ── Project creation workspace ── */

@@ -1,0 +1,30 @@
+{
+  "name": "cmcs-phase-1a-compatibility",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:reproduce": "node scripts/reproduce-existing-schema.cjs",
+    "db:extend-auth": "node scripts/extend-better-auth-schema.cjs",
+    "prisma:pull": "prisma db pull --schema prisma/schema.prisma",
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
+    "typecheck": "tsc --noEmit",
+    "dev": "next dev -p 3111",
+    "build": "next build",
+    "start": "next start -p 3111"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bcryptjs": "3.0.3",
+    "better-auth": "1.7.29",
+    "next": "16.4.6",
+    "pg": "8.23.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1"
+  }
+}

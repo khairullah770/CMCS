@@ -15,16 +15,9 @@ function AppContent() {
   // Show loading state while checking authentication
   if (isLoading) {
     return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        height: '100vh',
-        fontSize: '18px',
-        color: '#666'
-      }}>
-        Loading...
-      </div>
+      <main className="app-loading" role="status" aria-live="polite">
+        Loading CMCS workspace
+      </main>
     );
   }
 
