@@ -75,7 +75,7 @@ export function TechnicalEmployeePage({ active, user, projects, onNotify }: { ac
     completed: tasks.filter((task) => task.status === "Completed").length,
   };
   return <section className="page-section technical-workspace">
-    <PageHeader eyebrow="TECHNICAL / EMPLOYEE WORKSPACE" title={`Good morning, ${user.firstName}`} copy="Stay on top of your assigned technical work, equipment, and schedule." />
+    <PageHeader eyebrow="TECHNICAL / EMPLOYEE WORKSPACE" title="My technical work" copy="Assigned work, equipment, and schedule" />
     <div className="stat-grid technical-stat-grid">
       <StatCard label="My projects" value={String(metrics.projects)} icon={ClipboardList} />
       <StatCard label="Pending tasks" value={String(metrics.pending)} icon={Clock3} tone="purple" />

@@ -156,11 +156,10 @@ export function CeoDashboardHome({
       {/* ── Top header ── */}
       <div className="ceo2-header">
         <div className="ceo2-header-left">
-          <span className="eyebrow">EXECUTIVE CONTROL CENTRE</span>
-          <h1>Good morning, Ahmad</h1>
+          <span className="eyebrow">Executive control centre</span>
+          <h1>Executive overview</h1>
           <p>
-            Real-time strategic overview of CMCS media operations, budgets,
-            and personnel.
+            Portfolio, financial, and staffing indicators for the selected period
           </p>
         </div>
         <div className="ceo2-header-right">

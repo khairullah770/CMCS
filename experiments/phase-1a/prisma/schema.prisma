@@ -1,0 +1,210 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model audit_logs {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor_user_id String?   @db.Uuid
+  actor_name    String?   @db.VarChar(255)
+  action        String    @db.VarChar(100)
+  target_type   String?   @db.VarChar(50)
+  target_id     String?   @db.VarChar(100)
+  target_name   String?   @db.VarChar(255)
+  ip_address    String?   @db.Inet
+  user_agent    String?
+  severity      String?   @default("info") @db.VarChar(20)
+  details       Json?
+  created_at    DateTime? @default(now()) @db.Timestamp(6)
+  users         users?    @relation(fields: [actor_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([actor_user_id], map: "idx_audit_logs_actor")
+  @@index([created_at(sort: Desc)], map: "idx_audit_logs_created")
+  @@index([ip_address], map: "idx_audit_logs_ip")
+  @@index([severity], map: "idx_audit_logs_severity")
+  @@index([target_type, target_id], map: "idx_audit_logs_target")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model clients {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id       String            @unique @default(dbgenerated("((('CLT-'::text || to_char((CURRENT_DATE)::timestamp with time zone, 'YYYY'::text)) || '-'::text) || lpad((nextval('client_id_sequence'::regclass))::text, 4, '0'::text))")) @db.VarChar(20)
+  name            String            @db.VarChar(255)
+  contact_person  String?           @db.VarChar(255)
+  phone           String?           @db.VarChar(50)
+  email           String?           @db.VarChar(255)
+  address         String?
+  client_type     String            @default("Company") @db.VarChar(20)
+  notes           String?
+  created_by      String?           @db.Uuid
+  created_at      DateTime          @default(now()) @db.Timestamp(6)
+  updated_at      DateTime          @default(now()) @db.Timestamp(6)
+  deleted_at      DateTime?         @db.Timestamp(6)
+  users           users?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  project_clients project_clients[]
+
+  @@index([created_at(sort: Desc)])
+  @@index([client_type], map: "clients_type_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model departments {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String    @unique @db.VarChar(100)
+  code         String    @unique @db.VarChar(10)
+  head_user_id String?   @db.Uuid
+  status       String?   @default("active") @db.VarChar(20)
+  created_at   DateTime? @default(now()) @db.Timestamp(6)
+  updated_at   DateTime? @default(now()) @db.Timestamp(6)
+  users        users[]
+}
+
+model permissions {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String             @unique @db.VarChar(100)
+  description      String?
+  category         String?            @db.VarChar(50)
+  created_at       DateTime?          @default(now()) @db.Timestamp(6)
+  role_permissions role_permissions[]
+}
+
+model project_clients {
+  project_id String   @id @db.VarChar(100)
+  client_id  String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamp(6)
+  updated_at DateTime @default(now()) @db.Timestamp(6)
+  clients    clients  @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([client_id], map: "project_clients_client_idx")
+}
+
+model role_permissions {
+  role_id       String      @db.Uuid
+  permission_id String      @db.Uuid
+  granted_at    DateTime?   @default(now()) @db.Timestamp(6)
+  permissions   permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  roles         roles       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([role_id, permission_id])
+}
+
+model roles {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String             @unique @db.VarChar(100)
+  description      String?
+  color            String?            @db.VarChar(7)
+  is_system_role   Boolean?           @default(false)
+  created_at       DateTime?          @default(now()) @db.Timestamp(6)
+  updated_at       DateTime?          @default(now()) @db.Timestamp(6)
+  role_permissions role_permissions[]
+  users            users[]
+}
+
+model user_sessions {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id       String    @db.Uuid
+  refresh_token String
+  ip_address    String?   @db.Inet
+  user_agent    String?
+  expires_at    DateTime  @db.Timestamp(6)
+  created_at    DateTime? @default(now()) @db.Timestamp(6)
+  users         users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([expires_at], map: "idx_sessions_expires")
+  @@index([refresh_token], map: "idx_sessions_token")
+  @@index([user_id], map: "idx_sessions_user")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model users {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id     String          @unique @db.VarChar(20)
+  email           String          @unique @db.VarChar(255)
+  password_hash   String          @db.VarChar(255)
+  first_name      String          @db.VarChar(100)
+  last_name       String          @db.VarChar(100)
+  full_name       String?         @default(dbgenerated("(((first_name)::text || ' '::text) || (last_name)::text)")) @db.VarChar(200)
+  auth_name       String          @db.VarChar(255)
+  email_verified  Boolean         @default(false)
+  role            String          @default("user") @db.VarChar(50)
+  banned          Boolean         @default(false)
+  ban_reason      String?
+  ban_expires     DateTime?       @db.Timestamp(6)
+  phone           String?         @db.VarChar(20)
+  photo_url       String?
+  role_id         String          @db.Uuid
+  department_id   String          @db.Uuid
+  status          String?         @default("active") @db.VarChar(20)
+  joining_date    DateTime        @db.Date
+  employment_type String?         @default("full-time") @db.VarChar(20)
+  last_login      DateTime?       @db.Timestamp(6)
+  created_at      DateTime?       @default(now()) @db.Timestamp(6)
+  updated_at      DateTime?       @default(now()) @db.Timestamp(6)
+  deleted_at      DateTime?       @db.Timestamp(6)
+  audit_logs      audit_logs[]
+  clients         clients[]
+  user_sessions   user_sessions[]
+  auth_accounts   auth_accounts[]
+  auth_sessions   auth_sessions[]
+  departments     departments     @relation(fields: [department_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  roles           roles           @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([department_id], map: "idx_users_department")
+  @@index([email], map: "idx_users_email")
+  @@index([employee_id], map: "idx_users_employee_id")
+  @@index([role_id], map: "idx_users_role")
+  @@index([status], map: "idx_users_status", where: raw("(deleted_at IS NULL)"))
+}
+
+model auth_accounts {
+  id                        String    @id @default(uuid()) @db.Uuid
+  account_id                String    @db.VarChar(255)
+  provider_id               String    @db.VarChar(100)
+  user_id                   String    @db.Uuid
+  access_token              String?
+  refresh_token             String?
+  id_token                  String?
+  access_token_expires_at   DateTime? @db.Timestamp(6)
+  refresh_token_expires_at  DateTime? @db.Timestamp(6)
+  scope                     String?
+  password                  String?
+  created_at                DateTime  @db.Timestamp(6)
+  updated_at                DateTime  @db.Timestamp(6)
+  users                     users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([provider_id, account_id], map: "auth_accounts_provider_account_key")
+  @@index([user_id], map: "auth_accounts_user_id_idx")
+}
+
+model auth_sessions {
+  id             String    @id @default(uuid()) @db.Uuid
+  expires_at     DateTime  @db.Timestamp(6)
+  token          String    @unique @db.VarChar(255)
+  created_at     DateTime  @db.Timestamp(6)
+  updated_at     DateTime  @db.Timestamp(6)
+  ip_address     String?   @db.Inet
+  user_agent     String?
+  user_id        String    @db.Uuid
+  impersonated_by String?
+  users          users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id], map: "auth_sessions_user_id_idx")
+}
+
+model auth_verifications {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String   @db.VarChar(255)
+  value      String
+  expires_at DateTime @db.Timestamp(6)
+  created_at DateTime @db.Timestamp(6)
+  updated_at DateTime @db.Timestamp(6)
+
+  @@index([identifier], map: "auth_verifications_identifier_idx")
+}

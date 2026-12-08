@@ -285,7 +285,7 @@ function AdminDashboard({ users, onNavigate }: { users: AdminUser[]; onNavigate:
         {/* System Health */}
         <div className="panel adm-panel">
           <div className="adm-panel-head">
-            <div><h2>System Health</h2><p>Real-time service status</p></div>
+            <div><h2>System health</h2><p>Current service status</p></div>
             <button className="adm-refresh-btn"><RefreshCw size={14} /></button>
           </div>
           <div className="adm-health-list">
@@ -1096,8 +1096,16 @@ function AuditLogs() {
                 <React.Fragment key={log.id}>
                   <tr
                     className={`adm-log-row adm-log-${log.severity} ${expanded === log.id ? "adm-log-expanded" : ""}`}
+                    tabIndex={0}
+                    aria-label={`Show details for audit log ${log.id}`}
+                    aria-expanded={expanded === log.id}
                     onClick={() => setExpanded(expanded === log.id ? null : log.id)}
-                    style={{ cursor: "pointer" }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setExpanded(expanded === log.id ? null : log.id);
+                      }
+                    }}
                   >
                     <td><code className="adm-code">{log.id}</code></td>
                     <td>
@@ -1532,7 +1540,7 @@ function BackupHealth({ onNotify }: { onNotify: (msg: string) => void }) {
         {/* Services */}
         <div className="panel adm-panel">
           <div className="adm-panel-head">
-            <div><h2>Service Status</h2><p>Real-time system component health</p></div>
+            <div><h2>Service status</h2><p>Status of configured system components</p></div>
             <button className="adm-refresh-btn" onClick={() => onNotify("Status refreshed.")}><RefreshCw size={14} /></button>
           </div>
           <div className="adm-service-list">

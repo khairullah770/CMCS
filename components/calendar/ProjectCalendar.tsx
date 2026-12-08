@@ -563,8 +563,10 @@ export function ProjectCalendar({
                 return (
                   <div className="gantt-row" key={project.id}>
                     {/* Fixed Left Project Info Column - Project Name Only */}
-                    <div
+                    <button
+                      type="button"
                       className="gantt-row-project-info"
+                      aria-label={`View project ${project.name} details`}
                       onClick={() =>
                         onSelect ? onSelect(project) : setSelectedProject(project)
                       }
@@ -573,7 +575,7 @@ export function ProjectCalendar({
                       <div className="gantt-proj-title-row">
                         <strong title={project.name}>{project.name}</strong>
                       </div>
-                    </div>
+                    </button>
 
                     {/* Timeline Track with Background Grid Cells & Horizontal Bar */}
                     <div className="gantt-timeline-track">
@@ -599,8 +601,10 @@ export function ProjectCalendar({
                       </div>
 
                       {/* Horizontal Gantt Project Bar - name only */}
-                      <div
+                      <button
+                        type="button"
                         className="gantt-bar-element"
+                        aria-label={`View project ${project.name} details`}
                         style={{
                           left: `${barLeft + 3}px`,
                           width: `${barWidth}px`,
@@ -614,7 +618,7 @@ export function ProjectCalendar({
                         <div className="gantt-bar-content">
                           <span className="gantt-bar-name">{project.name}</span>
                         </div>
-                      </div>
+                      </button>
                     </div>
                   </div>
                 );

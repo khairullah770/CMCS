@@ -54,9 +54,9 @@ export function DashboardHome({
   return (
     <section className="page-section">
       <PageHeader
-        eyebrow="WORKSPACE / OVERVIEW"
-        title="Good morning"
-        copy="Here is the latest pulse across your CMCS workspace."
+        eyebrow="WORKSPACE OVERVIEW"
+        title="Project overview"
+        copy="Project delivery and financial performance across CMCS"
         action={createLabel}
         onAction={() => onNavigate("Projects")}
       />

@@ -55,8 +55,8 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
         <ResponsiveContainer width="100%" height={190}>
           <BarChart data={status}>
             <CartesianGrid vertical={false} stroke="#edf1f6" />
-            <XAxis dataKey="name" tick={{ fontSize: 9 }} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 9 }} />
+            <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
             <Tooltip />
             <Bar dataKey="projects" fill="#2563eb" radius={[4, 4, 0, 0]} />
           </BarChart>
@@ -72,10 +72,10 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
         <ResponsiveContainer width="100%" height={190}>
           <BarChart data={monthly}>
             <CartesianGrid vertical={false} stroke="#edf1f6" />
-            <XAxis dataKey="month" tick={{ fontSize: 9 }} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 9 }} />
+            <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
             <Tooltip />
-            <Bar dataKey="projects" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="projects" fill="#2563eb" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </article>
@@ -89,8 +89,8 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
         <ResponsiveContainer width="100%" height={190}>
           <BarChart data={completed}>
             <CartesianGrid vertical={false} stroke="#edf1f6" />
-            <XAxis dataKey="month" tick={{ fontSize: 9 }} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 9 }} />
+            <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
             <Tooltip />
             <Bar dataKey="completed" fill="#16a34a" radius={[4, 4, 0, 0]} />
           </BarChart>
@@ -106,15 +106,15 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
         <ResponsiveContainer width="100%" height={190}>
           <BarChart data={departments} layout="vertical">
             <CartesianGrid horizontal={false} stroke="#edf1f6" />
-            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 9 }} />
+            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
             <YAxis
               dataKey="department"
               type="category"
               width={75}
-              tick={{ fontSize: 9 }}
+              tick={{ fontSize: 11 }}
             />
             <Tooltip />
-            <Bar dataKey="projects" fill="#f59e0b" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="projects" fill="#2563eb" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </article>

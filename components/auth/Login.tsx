@@ -1,7 +1,7 @@
 "use client";
 
 import React, { FormEvent, useState } from "react";
-import { ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useAuth } from "../../lib/context/AuthContext";
 
 export function Login({ onLogin }: { onLogin: () => void }) {
@@ -35,25 +35,23 @@ export function Login({ onLogin }: { onLogin: () => void }) {
           alt="Chinar Media Consulting Services"
         />
         <div>
-          <span>CMCS INTERNAL PLATFORM</span>
-          <h1>One workspace for every production.</h1>
+          <span>CMCS internal workspace</span>
+          <h1>Production work, coordinated at Chinar</h1>
           <p>
-            Coordinate projects, people, finance and field operations from a
-            clear, connected control centre.
+            Coordinate projects, people, finance, and field operations in one
+            shared CMCS workspace
           </p>
         </div>
         <div className="auth-hero-foot">
-          <span>Real-time authentication</span>
-          <span>•</span>
-          <span>Secure workspace access</span>
+          <span>Chinar Media Consulting Services</span>
         </div>
       </div>
       <div className="auth-form-panel">
         <div className="auth-form-wrap">
           <div className="auth-form-head">
-            <span className="eyebrow">SECURE WORKSPACE</span>
-            <h2>Welcome back</h2>
-            <p>Sign in to your CMCS workspace</p>
+            <span className="eyebrow">Employee sign-in</span>
+            <h2>Sign in to CMCS</h2>
+            <p>Use your CMCS employee account</p>
           </div>
           <form className="auth-form" onSubmit={submit}>
             <label>
@@ -61,6 +59,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
               <input
                 required
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
@@ -71,7 +70,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
                 autoFocus
               />
               <span className="auth-field-help">
-                Use your CMCS employee email address.
+                Use your CMCS employee email address
               </span>
             </label>
             <label>
@@ -80,6 +79,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
                 <input
                   required
                   type={show ? "text" : "password"}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -103,18 +103,18 @@ export function Login({ onLogin }: { onLogin: () => void }) {
               {isLoading ? "Signing in..." : "Sign in"} <ArrowUpRight size={16} />
             </button>
           </form>
-          <div className="auth-demo-hint">
-            <p><strong>Demo credentials</strong></p>
-            <small>CEO: ceo@demo.chinar.tv / ChinarCEO@2026</small>
-            <small>Operations: hoo@demo.chinar.tv / ChinarOps@2026</small>
-            <small>Finance: finance@demo.chinar.tv / ChinarFinance@2026</small>
-            <small>Technical: technical@demo.chinar.tv / ChinarTech@2026</small>
-            <small>Production: production@demo.chinar.tv / ChinarProd@2026</small>
-            <small>Admin: admin@demo.chinar.tv / ChinarAdmin@2026</small>
-          </div>
-          <p className="auth-authorized">
-            <ShieldCheck size={13} /> Authorized CMCS personnel only
-          </p>
+          <details className="auth-demo-hint">
+            <summary>Demo credentials</summary>
+            <div className="auth-demo-accounts">
+              <small>CEO: ceo@demo.chinar.tv / ChinarCEO@2026</small>
+              <small>Operations: hoo@demo.chinar.tv / ChinarOps@2026</small>
+              <small>Finance: finance@demo.chinar.tv / ChinarFinance@2026</small>
+              <small>Technical: technical@demo.chinar.tv / ChinarTech@2026</small>
+              <small>Production: production@demo.chinar.tv / ChinarProd@2026</small>
+              <small>Admin: admin@demo.chinar.tv / ChinarAdmin@2026</small>
+            </div>
+          </details>
+          <p className="auth-authorized">For CMCS employees</p>
         </div>
       </div>
     </section>
