@@ -13,7 +13,6 @@ import {
   Clock3,
   Clock4,
   ExternalLink,
-  HardDrive,
   MapPin,
   MailOpen,
   Pencil,
@@ -78,15 +77,15 @@ export function TechnicalEmployeePage({ active, user, projects, onNotify }: { ac
     <PageHeader eyebrow="TECHNICAL / EMPLOYEE WORKSPACE" title="My technical work" copy="Assigned work, equipment, and schedule" />
     <div className="stat-grid technical-stat-grid">
       <StatCard label="My projects" value={String(metrics.projects)} icon={ClipboardList} />
-      <StatCard label="Pending tasks" value={String(metrics.pending)} icon={Clock3} tone="purple" />
-      <StatCard label="In progress" value={String(metrics.active)} icon={Activity} tone="indigo" />
+      <StatCard label="Pending tasks" value={String(metrics.pending)} icon={Clock3} tone="amber" />
+      <StatCard label="In progress" value={String(metrics.active)} icon={Activity} tone="blue" />
       <StatCard label="Completed tasks" value={String(metrics.completed)} icon={CheckCircle2} tone="green" />
     </div>
     <div className="technical-dashboard-grid">
       <div className="panel"><div className="panel-heading"><div><h2>My assigned tasks</h2><p>Update progress as work moves forward.</p></div><button className="text-button" onClick={() => onNotify("Choose My Tasks from the sidebar to view all tasks.")}>View details <ExternalLink size={13} /></button></div><TaskList tasks={tasks.slice(0, 3)} projects={projects} onSelect={setSelectedTask} /></div>
-      <div className="panel"><div className="panel-heading"><div><h2>Upcoming deadlines</h2><p>Plan your next deliverables.</p></div><CalendarDays size={16} /></div>{tasks.filter((task) => task.status !== "Completed").sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((task) => <div className="technical-deadline" key={task.id}><span><strong>{task.title}</strong><small>{projectById(task.projectId)?.name}</small></span><b>{dateLabel(task.dueDate)}</b></div>)}</div>
+      <div className="panel"><div className="panel-heading"><div><h2>Upcoming deadlines</h2><p>Plan your next deliverables.</p></div></div>{tasks.filter((task) => task.status !== "Completed").sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((task) => <div className="technical-deadline" key={task.id}><span><strong>{task.title}</strong><small>{projectById(task.projectId)?.name}</small></span><b>{dateLabel(task.dueDate)}</b></div>)}</div>
     </div>
-    <div className="panel"><div className="panel-heading"><div><h2>Equipment assigned to me</h2><p>Relevant resources for active technical projects.</p></div><HardDrive size={16} /></div><EquipmentTable equipment={equipment} projectById={projectById} /></div>
+    <div className="panel"><div className="panel-heading"><div><h2>Equipment assigned to me</h2><p>Relevant resources for active technical projects.</p></div></div><EquipmentTable equipment={equipment} projectById={projectById} /></div>
     {selectedTask && <TaskModal task={selectedTask} project={projectById(selectedTask.projectId)} onClose={() => setSelectedTask(null)} onProgress={(value) => updateProgress(selectedTask, value)} />}
   </section>;
 }
@@ -100,7 +99,7 @@ function TasksView({ tasks, projects, query, statusFilter, onQuery, onStatus, on
 }
 
 function ProjectsView({ projects, projectById }: { projects: Project[]; projectById: (id: string) => Project | undefined }) {
-  return <section className="page-section technical-workspace"><PageHeader eyebrow="TECHNICAL / MY PROJECTS" title="My projects" copy="Projects assigned to the Technical department by Head of Operations." /><div className="technical-project-grid">{projects.map((project) => <article className="panel technical-project-card" key={project.id}><div className="technical-project-card-head"><span className="project-dot" /><span className={`status-pill ${project.status.toLowerCase().replaceAll(" ", "-")}`}>{project.status}</span></div><h2>{project.name}</h2><p>{project.client} · {project.id}</p><div className="technical-project-meta"><span><small>Schedule</small>{dateLabel(project.start)} – {dateLabel(project.end)}</span><span><small>Progress</small>{project.progress}%</span></div><div className="technical-progress"><i><b style={{ width: `${project.progress}%` }} /></i></div><small className="technical-project-tasks">{projectById(project.id) ? "Assigned technical work available" : "Project details available"}</small></article>)}</div></section>;
+  return <section className="page-section technical-workspace"><PageHeader eyebrow="TECHNICAL / MY PROJECTS" title="My projects" copy="Projects assigned to the Technical department by Head of Operations." /><div className="technical-project-grid">{projects.map((project) => <article className="panel technical-project-card" key={project.id}><div className="technical-project-card-head"><span className={`status-pill ${project.status.toLowerCase().replaceAll(" ", "-")}`}>{project.status}</span></div><h2>{project.name}</h2><p>{project.client} · {project.id}</p><div className="technical-project-meta"><span><small>Schedule</small>{dateLabel(project.start)} – {dateLabel(project.end)}</span><span><small>Progress</small>{project.progress}%</span></div><div className="technical-progress"><i><b style={{ width: `${project.progress}%` }} /></i></div><small className="technical-project-tasks">{projectById(project.id) ? "Assigned technical work available" : "Project details available"}</small></article>)}</div></section>;
 }
 
 function ScheduleView({ tasks, projects }: { tasks: EmployeeTask[]; projects: Project[] }) {
@@ -151,7 +150,7 @@ function ScheduleView({ tasks, projects }: { tasks: EmployeeTask[]; projects: Pr
           </div>
         </div>
         <aside className="panel schedule-focus-panel">
-          <div className="panel-heading"><div><h2>Schedule focus</h2><p>Keep your next delivery moving.</p></div><Activity size={15} /></div>
+          <div className="panel-heading"><div><h2>Schedule focus</h2><p>Keep your next delivery moving.</p></div></div>
           {nextTask ? <><div className="schedule-focus-date"><strong>{dateLabel(nextTask.dueDate)}</strong><span>Next deadline</span></div><h3>{nextTask.title}</h3><p>{nextTask.description}</p><div className="schedule-focus-project"><small>PROJECT</small><strong>{projects.find((project) => project.id === nextTask.projectId)?.name ?? nextTask.projectId}</strong></div><div className="schedule-focus-progress"><div><span>Current progress</span><strong>{nextTask.progress}%</strong></div><i><b style={{ width: `${nextTask.progress}%` }} /></i></div></> : <div className="empty-state"><CheckCircle2 size={26} /><h3>All caught up</h3><p>Every assigned task is complete.</p></div>}
         </aside>
       </div>

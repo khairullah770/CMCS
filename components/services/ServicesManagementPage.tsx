@@ -730,11 +730,13 @@ export function ServicesManagementPage({
   projects = [],
   role,
   actorName,
+  embedded = false,
   onNotify,
 }: {
   projects?: Project[];
   role: Role;
   actorName: string;
+  embedded?: boolean;
   onNotify?: (message: string) => void;
 }) {
   const canManage =
@@ -1101,11 +1103,20 @@ export function ServicesManagementPage({
 
   return (
     <section className="page-section equipment-page eqp-workspace">
-      <PageHeader
-        eyebrow="RESOURCES / CHINAR SERVICES"
-        title="Chinar Services"
-        copy="Manage video editing, satellite uplinks, live broadcast switching, audio mastering, and media services delivered by Chinar."
-      />
+      {embedded ? (
+        <div className="resource-subview-bar">
+          <div>
+            <h2>Chinar Services</h2>
+            <p>Manage video editing, satellite uplinks, live broadcast switching, audio mastering, and media services delivered by Chinar.</p>
+          </div>
+        </div>
+      ) : (
+        <PageHeader
+          eyebrow="RESOURCES / CHINAR SERVICES"
+          title="Chinar Services"
+          copy="Manage video editing, satellite uplinks, live broadcast switching, audio mastering, and media services delivered by Chinar."
+        />
+      )}
 
       <div className="eqp-role-strip">
         <span>
@@ -1150,7 +1161,7 @@ export function ServicesManagementPage({
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Active Bookings</span>
-            <span className="eqp-kpi-icon eqp-icon-indigo">
+            <span className="eqp-kpi-icon eqp-icon-blue">
               <CalendarClock size={18} />
             </span>
           </div>

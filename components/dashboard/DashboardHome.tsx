@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock3,
-  Download,
 } from "lucide-react";
 import {
   Area,
@@ -72,14 +71,14 @@ export function DashboardHome({
           value={String(metrics.active)}
           sub="Currently running"
           icon={Activity}
-          tone="indigo"
+          tone="blue"
         />
         <StatCard
           label="Upcoming"
           value={String(metrics.upcoming)}
           sub="Scheduled to start"
           icon={Clock3}
-          tone="purple"
+          tone="amber"
         />
         <StatCard
           label="Completed"
@@ -96,7 +95,6 @@ export function DashboardHome({
               <h2>Revenue vs expenses</h2>
               <p>Monthly performance in thousands (USD).</p>
             </div>
-            <Download size={16} />
           </div>
           <ResponsiveContainer width="100%" height={250}>
             <AreaChart data={revenue}>

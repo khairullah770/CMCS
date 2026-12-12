@@ -722,7 +722,7 @@ function StaffDialog({
   );
 }
 
-export function StaffManagementPage() {
+export function StaffManagementPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [items, setItems] = useState<StaffMember[]>(() =>
     staffSeed.map(normalizeStaff),
   );
@@ -792,17 +792,40 @@ export function StaffManagementPage() {
 
   return (
     <section className="page-section staff-page crew-page">
-      <PageHeader
-        eyebrow="RESOURCES / STAFF"
-        title={staffView === "Crew" ? "Freelancer & external crew" : "Employees"}
-        copy={
-          staffView === "Crew"
-            ? "Manage production talent, availability and function assignments for CMCS projects."
-            : "View company employees and assign them to relevant production functions."
-        }
-        action={staffView === "Crew" ? "Add staff" : undefined}
-        onAction={staffView === "Crew" ? () => setDialog("new") : undefined}
-      />
+      {embedded ? (
+        <div className="resource-subview-bar">
+          <div>
+            <h2>{staffView === "Crew" ? "Freelancer & external crew" : "Employees"}</h2>
+            <p>
+              {staffView === "Crew"
+                ? "Manage production talent, availability and function assignments for CMCS projects."
+                : "View company employees and assign them to relevant production functions."}
+            </p>
+          </div>
+          {staffView === "Crew" && (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setDialog("new")}
+            >
+              <Plus size={16} />
+              Add staff
+            </button>
+          )}
+        </div>
+      ) : (
+        <PageHeader
+          eyebrow="RESOURCES / STAFF"
+          title={staffView === "Crew" ? "Freelancer & external crew" : "Employees"}
+          copy={
+            staffView === "Crew"
+              ? "Manage production talent, availability and function assignments for CMCS projects."
+              : "View company employees and assign them to relevant production functions."
+          }
+          action={staffView === "Crew" ? "Add staff" : undefined}
+          onAction={staffView === "Crew" ? () => setDialog("new") : undefined}
+        />
+      )}
       <div className="staff-view-tabs" role="tablist" aria-label="Staff views">
         {(["Crew", "Employees"] as const).map((view) => (
           <button
@@ -858,7 +881,7 @@ export function StaffManagementPage() {
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Freelancers</span>
-            <span className="eqp-kpi-icon eqp-icon-indigo">
+            <span className="eqp-kpi-icon eqp-icon-blue">
               <Briefcase size={18} />
             </span>
           </div>

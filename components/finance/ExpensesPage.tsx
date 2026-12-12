@@ -1248,7 +1248,7 @@ export function ExpensesPage({
           label="Paid expenses"
           value={usd(totals.paid)}
           detail="Payment completed"
-          tone="purple"
+          tone="green"
         />
       </div>
 

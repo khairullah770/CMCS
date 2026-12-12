@@ -269,7 +269,7 @@ export function RemindersPage() {
 
       <div className="stat-grid reminders-stat-grid">
         <StatCard label="Total reminders" value={String(counts.total)} sub="Across all categories" icon={Bell} />
-        <StatCard label="Upcoming" value={String(counts.upcoming)} sub="Next 30 days" icon={Clock3} tone="indigo" />
+        <StatCard label="Upcoming" value={String(counts.upcoming)} sub="Next 30 days" icon={Clock3} tone="blue" />
         <StatCard label="Due today" value={String(counts.today)} sub="Needs attention today" icon={CalendarDays} tone="green" />
         <StatCard label="Overdue" value={String(counts.overdue)} sub="Requires follow-up" icon={CircleAlert} tone="red" />
       </div>

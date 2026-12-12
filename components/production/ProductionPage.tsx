@@ -271,14 +271,14 @@ function DashboardView({
           value={String(metrics.pending)}
           sub="Not yet started"
           icon={Clock3}
-          tone="purple"
+          tone="amber"
         />
         <StatCard
           label="In progress"
           value={String(metrics.active)}
           sub="Active work"
           icon={Activity}
-          tone="indigo"
+          tone="blue"
         />
         <StatCard
           label="Completed"

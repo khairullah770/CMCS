@@ -634,35 +634,25 @@ textarea {
 .app-shell .topbar-actions {
   align-items: center;
   display: flex;
-  gap: 12px;
+  gap: 10px;
 }
 
-.app-shell .topbar-user-meta {
-  display: flex;
-  flex-direction: column;
-  text-align: right;
-}
-
-.app-shell .topbar-user-meta strong {
-  color: var(--navy);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.app-shell .topbar-user-meta small {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.2;
-}
-
-.app-shell .topbar .avatar {
-  background: var(--cmcs-color-primary-soft);
-  border: 1px solid #bfdbfe;
-  color: var(--cmcs-color-primary);
-  font-family: var(--cmcs-font-display);
+.app-shell .topbar-role-context {
+  align-items: center;
+  background: var(--cmcs-color-subtle);
+  border: 1px solid var(--cmcs-color-line);
+  border-radius: 6px;
+  color: var(--cmcs-color-ink-soft);
+  display: inline-flex;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
+  gap: 6px;
+  padding: 5px 10px;
+}
+
+.app-shell .topbar-role-context svg {
+  color: var(--cmcs-color-brand);
+  flex-shrink: 0;
 }
 
 .app-shell .page-content {
@@ -684,10 +674,52 @@ textarea {
   margin-bottom: 22px;
 }
 
+.app-shell .resource-subview-bar {
+  align-items: center;
+  border-bottom: 1px solid var(--cmcs-color-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+}
+
+.app-shell .resource-subview-bar h2 {
+  color: var(--navy);
+  font-family: var(--cmcs-font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0 0 2px;
+}
+
+.app-shell .resource-subview-bar p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.app-shell .page-heading h1,
+.app-shell .ceo2-header h1,
+.app-shell .page-content h1:not(.inv-doc *):not(.quotation-paper *):not(.exp-doc *):not(.rate-table *),
+.app-shell .page-content h2:not(.inv-doc *):not(.quotation-paper *):not(.exp-doc *):not(.rate-table *),
+.app-shell .page-content h3:not(.inv-doc *):not(.quotation-paper *):not(.exp-doc *):not(.rate-table *),
+.app-shell .stat-card strong,
+.app-shell .metric-value,
+.app-shell .ceo2-kpi-value,
+.app-shell .adm-stat-value,
+.app-shell .sal-kpi-value,
+.app-shell .equipment-stat strong,
+.app-shell .finance-mini-stat strong,
+.app-shell .invoice-summary-card strong,
+.app-shell .quotation-stats strong {
+  font-family: var(--cmcs-font-display);
+}
+
 .app-shell .page-heading h1,
 .app-shell .ceo2-header h1 {
   color: var(--navy);
-  font-family: var(--cmcs-font-display);
   font-size: clamp(24px, 2.2vw, 28px);
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -739,6 +771,26 @@ textarea {
 .app-shell .sal-modal-id {
   font-family: var(--cmcs-font-mono);
   font-size: 12px;
+}
+
+/* Legacy purple/indigo class cleanup overrides (never touches print documents) */
+.app-shell .expense-stat.purple > div svg,
+.app-shell .gantt-summary-card.indigo .gantt-summary-icon,
+.app-shell .gantt-summary-card.purple .gantt-summary-icon,
+.app-shell .reminder-category-icon.general-reminders,
+.app-shell .rate-card-group-heading > svg,
+.app-shell .rate-card-resource-icon.staff,
+.app-shell .attendance-summary-purple,
+.app-shell .thumb-purple {
+  background: var(--cmcs-color-primary-soft);
+  color: var(--cmcs-color-primary-hover);
+}
+
+.app-shell .rate-card-total,
+.app-shell .ceo-status.upcoming {
+  background: var(--cmcs-color-primary-soft);
+  border-radius: 6px;
+  color: var(--cmcs-color-primary-hover);
 }
 
 /* ── Buttons & Interactive Controls ────────────────────────────────────────── */
@@ -889,8 +941,9 @@ textarea {
 
 .app-shell .stat-card.purple > div svg,
 .app-shell .stat-card.indigo > div svg {
-  background: #eef2ff;
-  color: #4338ca;
+  background: var(--cmcs-color-primary-soft);
+  border: 1px solid #bfdbfe;
+  color: var(--cmcs-color-primary-hover);
 }
 
 .app-shell .metric-icon,
@@ -1266,14 +1319,19 @@ textarea {
   margin-bottom: 16px;
 }
 
-.app-shell .resources-page .page-section > .page-heading {
-  border-bottom: 1px solid var(--cmcs-color-line);
-  margin-bottom: 18px;
-  padding-bottom: 14px;
+.app-shell .resources-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow-x: visible;
 }
 
-.app-shell .resources-page .page-section > .page-heading h1 {
-  font-size: clamp(19px, 1.6vw, 22px);
+.app-shell .resources-tabs button {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.app-shell .resources-tabs button small {
+  margin-left: auto;
 }
 
 /* ── Unified Dialogs & Modals ──────────────────────────────────────────────── */
@@ -2273,8 +2331,8 @@ textarea {
 }
 
 .app-shell .emp-avatar.tone-indigo {
-  background: #eef2ff;
-  color: #4338ca;
+  background: var(--cmcs-color-primary-soft);
+  color: var(--cmcs-color-primary-hover);
 }
 
 .app-shell .emp-avatar.tone-cyan {
@@ -2594,8 +2652,8 @@ textarea {
 }
 
 .app-shell .emp-perf-highlight-icon.is-indigo {
-  background: #eef2ff;
-  color: #4338ca;
+  background: var(--cmcs-color-primary-soft);
+  color: var(--cmcs-color-primary-hover);
 }
 
 .app-shell .emp-perf-highlight > div:last-child {
@@ -3174,14 +3232,20 @@ textarea {
   .app-shell .emp-perf-highlights {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .app-shell .resources-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 760px) {
   .app-shell .page-heading,
+  .app-shell .resource-subview-bar,
+  .app-shell .eqp-role-strip,
   .app-shell .ceo2-header {
     align-items: flex-start;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
 
   .app-shell .ceo2-header-right,
@@ -3270,8 +3334,11 @@ textarea {
     padding: 0 14px;
   }
 
-  .app-shell .topbar-user-meta {
-    display: none;
+  .app-shell .topbar-role-context {
+    max-width: 175px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .app-shell .page-content {
@@ -3319,7 +3386,8 @@ textarea {
   .app-shell .finance-summary-grid,
   .app-shell .ceo2-kpi-grid,
   .app-shell .adm-stat-grid,
-  .app-shell .emp-kpi-grid {
+  .app-shell .emp-kpi-grid,
+  .app-shell .resources-tabs {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -3368,7 +3436,7 @@ textarea {
 .app-shell .eqp-role-meta {
   color: #64748b;
   font-family: var(--cmcs-font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 .app-shell .eqp-subnav {
@@ -3413,7 +3481,7 @@ textarea {
   border-radius: 6px;
   color: #334155;
   font-family: var(--cmcs-font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   padding: 1px 6px;
 }
@@ -3445,21 +3513,19 @@ textarea {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.025);
+  box-shadow: var(--cmcs-shadow-card);
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
   padding: 18px 20px;
-  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 150ms ease;
 }
 
 .app-shell .eqp-kpi-card:hover {
   border-color: #cbd5e1;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
-  transform: translateY(-1px);
+  box-shadow: var(--cmcs-shadow-card);
+  transform: none;
 }
 
 .app-shell .eqp-kpi-head {
@@ -3482,7 +3548,7 @@ textarea {
 .app-shell .eqp-icon-blue { background: #eff6ff; color: #2563eb; }
 .app-shell .eqp-icon-green { background: #ecfdf5; color: #15803d; }
 .app-shell .eqp-icon-amber { background: #fffbeb; color: #b45309; }
-.app-shell .eqp-icon-indigo { background: #eef2ff; color: #4338ca; }
+.app-shell .eqp-icon-indigo { background: #eff6ff; color: #1d4ed8; }
 .app-shell .eqp-icon-slate { background: #f1f5f9; color: #334155; }
 
 .app-shell .eqp-kpi-label {

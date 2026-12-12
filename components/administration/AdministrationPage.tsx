@@ -123,12 +123,12 @@ const seedUsers: AdminUser[] = [
 ];
 
 const seedRoles: Role[] = [
-  { id: "r1", name: "CEO / Founder Manager",  description: "Full system access and final approval authority.",          users: 1, color: "#7c3aed", permissions: ["view_all","edit_all","approve_projects","approve_finance","manage_users","system_settings"] },
+  { id: "r1", name: "CEO / Founder Manager",  description: "Full system access and final approval authority.",          users: 1, color: "#1d4ed8", permissions: ["view_all","edit_all","approve_projects","approve_finance","manage_users","system_settings"] },
   { id: "r2", name: "Head of Operations",     description: "Manages operational workflows and project submissions.",    users: 1, color: "#2563eb", permissions: ["view_all","create_projects","manage_tasks","view_finance"] },
-  { id: "r3", name: "Finance Officer",        description: "Manages quotations, invoices, payments and expenses.",      users: 1, color: "#16a34a", permissions: ["view_finance","create_invoices","create_quotations","manage_expenses","manage_payments"] },
-  { id: "r4", name: "Technical Employee",     description: "Executes technical assignments and logs attendance.",       users: 2, color: "#0891b2", permissions: ["view_own_tasks","log_attendance","view_schedule","request_leave"] },
-  { id: "r5", name: "Production Manager",     description: "Oversees production tasks and team attendance.",            users: 1, color: "#d97706", permissions: ["view_projects","manage_production_tasks","view_team","log_attendance"] },
-  { id: "r6", name: "HR Manager",             description: "Manages employee records, contracts and leave.",             users: 1, color: "#db2777", permissions: ["manage_employees","view_salaries","manage_leave","view_attendance"] },
+  { id: "r3", name: "Finance Officer",        description: "Manages quotations, invoices, payments and expenses.",      users: 1, color: "#15803d", permissions: ["view_finance","create_invoices","create_quotations","manage_expenses","manage_payments"] },
+  { id: "r4", name: "Technical Employee",     description: "Executes technical assignments and logs attendance.",       users: 2, color: "#2563eb", permissions: ["view_own_tasks","log_attendance","view_schedule","request_leave"] },
+  { id: "r5", name: "Production Manager",     description: "Oversees production tasks and team attendance.",            users: 1, color: "#b45309", permissions: ["view_projects","manage_production_tasks","view_team","log_attendance"] },
+  { id: "r6", name: "HR Manager",             description: "Manages employee records, contracts and leave.",             users: 1, color: "#15803d", permissions: ["manage_employees","view_salaries","manage_leave","view_attendance"] },
   { id: "r7", name: "System Administrator",   description: "Manages system settings, backups and user accounts.",       users: 1, color: "#1e40af", permissions: ["manage_users","system_settings","view_audit_logs","backup","manage_roles"] },
 ];
 
@@ -253,9 +253,9 @@ function AdminDashboard({ users, onNavigate }: { users: AdminUser[]; onNavigate:
 
       <div className="adm-stat-grid">
         <SectionCard icon={Users}      label="Total Users"         value={users.length} sub={`${active} active`}         accent="#2563eb" />
-        <SectionCard icon={Shield}     label="Roles Defined"       value={roles}        sub="across all departments"      accent="#7c3aed" />
-        <SectionCard icon={Package}    label="Departments"         value={departments}  sub="7 active"                    accent="#16a34a" />
-        <SectionCard icon={AlertTriangle} label="Security Alerts"  value={pendingLogs}  sub="requires attention"          accent="#d97706" />
+        <SectionCard icon={Shield}     label="Roles Defined"       value={roles}        sub="across all departments"      accent="#2563eb" />
+        <SectionCard icon={Package}    label="Departments"         value={departments}  sub="7 active"                    accent="#15803d" />
+        <SectionCard icon={AlertTriangle} label="Security Alerts"  value={pendingLogs}  sub="requires attention"          accent="#b45309" />
       </div>
 
       <div className="adm-dash-grid">
@@ -305,7 +305,7 @@ function AdminDashboard({ users, onNavigate }: { users: AdminUser[]; onNavigate:
                   <div style={{ width: `${svc.pct}%`, background: svc.color }} />
                 </div>
                 <span className="adm-health-pct">{svc.pct}%</span>
-                <span className="adm-badge adm-badge-green" style={{ fontSize: 9 }}>{svc.status}</span>
+                <span className="adm-badge adm-badge-green">{svc.status}</span>
               </div>
             ))}
           </div>
@@ -830,8 +830,8 @@ function DepartmentManagement({ onNotify }: { onNotify: (msg: string) => void })
 
       <div className="adm-stat-grid adm-stat-grid-3">
         <SectionCard icon={Package}   label="Total Departments" value={depts.length}                                        sub="company-wide"         accent="#2563eb" />
-        <SectionCard icon={Users}     label="Total Employees"   value={depts.reduce((a, d) => a + d.employees, 0)}           sub="across all depts"     accent="#16a34a" />
-        <SectionCard icon={ClipboardList} label="Active Projects" value={depts.reduce((a, d) => a + d.projects, 0)}          sub="currently running"    accent="#7c3aed" />
+        <SectionCard icon={Users}     label="Total Employees"   value={depts.reduce((a, d) => a + d.employees, 0)}           sub="across all depts"     accent="#15803d" />
+        <SectionCard icon={ClipboardList} label="Active Projects" value={depts.reduce((a, d) => a + d.projects, 0)}          sub="currently running"    accent="#2563eb" />
       </div>
 
       <div className="panel adm-table-panel">
@@ -1533,10 +1533,10 @@ function BackupHealth({ onNotify }: { onNotify: (msg: string) => void }) {
 
       {/* Health Overview */}
       <div className="adm-stat-grid">
-        <SectionCard icon={Zap}      label="System Uptime"   value="99.8%"  sub="last 30 days"           accent="#16a34a" />
+        <SectionCard icon={Zap}      label="System Uptime"   value="99.8%"  sub="last 30 days"           accent="#15803d" />
         <SectionCard icon={Database} label="Database Size"   value="2.4 GB" sub="42 GB storage used"      accent="#2563eb" />
-        <SectionCard icon={HardDrive} label="Storage Used"   value="84%"    sub="42 / 50 GB"              accent="#d97706" />
-        <SectionCard icon={Server}   label="Last Backup"     value="Today"  sub={lastBackup}              accent="#7c3aed" />
+        <SectionCard icon={HardDrive} label="Storage Used"   value="84%"    sub="42 / 50 GB"              accent="#b45309" />
+        <SectionCard icon={Server}   label="Last Backup"     value="Today"  sub={lastBackup}              accent="#2563eb" />
       </div>
 
       <div className="adm-backup-grid">

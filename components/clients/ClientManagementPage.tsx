@@ -563,6 +563,7 @@ export function ClientManagementPage({
   projects,
   user,
   canManage,
+  embedded = false,
   onSave,
   onDelete,
 }: {
@@ -570,6 +571,7 @@ export function ClientManagementPage({
   projects: Project[];
   user: User;
   canManage: boolean;
+  embedded?: boolean;
   onSave: (client: Client) => { ok: boolean; message?: string };
   onDelete?: (id: string) => { ok: boolean; message?: string };
 }) {
@@ -660,18 +662,37 @@ export function ClientManagementPage({
     : [];
   return (
     <section className="page-section clients-page client-workspace">
-      <PageHeader
-        eyebrow="RESOURCES / CLIENT"
-        title="Client management"
-        copy="Manage client relationships, contacts, activities and commercial records."
-        action={canManage ? "Create client" : undefined}
-        onAction={() => setDialog("new")}
-      />
+      {embedded ? (
+        <div className="resource-subview-bar">
+          <div>
+            <h2>Client management</h2>
+            <p>Manage client relationships, contacts, activities and commercial records.</p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setDialog("new")}
+            >
+              <Plus size={16} />
+              Create client
+            </button>
+          )}
+        </div>
+      ) : (
+        <PageHeader
+          eyebrow="RESOURCES / CLIENT"
+          title="Client management"
+          copy="Manage client relationships, contacts, activities and commercial records."
+          action={canManage ? "Create client" : undefined}
+          onAction={() => setDialog("new")}
+        />
+      )}
       <div className="eqp-kpi-grid is-3">
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Total Clients</span>
-            <span className="eqp-kpi-icon eqp-icon-indigo">
+            <span className="eqp-kpi-icon eqp-icon-blue">
               <Building2 size={18} />
             </span>
           </div>

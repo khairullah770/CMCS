@@ -409,7 +409,7 @@ export function EmployeesPage({
           value={String(kpis.completedProjects)}
           sub={kpis.completedSub}
           icon={CheckCircle2}
-          tone="indigo"
+          tone="blue"
         />
       </section>
 

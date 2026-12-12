@@ -245,21 +245,21 @@ export function CeoDashboardHome({
           value={activeProjects.toString()}
           sub="Currently in production"
           icon={Activity}
-          accent="#7c3aed"
+          accent="#2563eb"
         />
         <KpiCard
           label="Completed"
           value={completedProjects.toString()}
           sub="+18.7% vs last period"
           icon={CheckCircle2}
-          accent="#16a34a"
+          accent="#15803d"
         />
         <KpiCard
           label="On hold"
           value={metrics.onHold.toString()}
           sub="Monitor status"
           icon={Clock3}
-          accent="#f59e0b"
+          accent="#b45309"
           alert={metrics.onHold > 0}
         />
         <KpiCard
@@ -267,14 +267,14 @@ export function CeoDashboardHome({
           value={usd(metrics.revenue)}
           sub="+12.5% vs last period"
           icon={CircleDollarSign}
-          accent="#0891b2"
+          accent="#15803d"
         />
         <KpiCard
           label="Outstanding"
           value={usd(metrics.outstanding)}
           sub="12 accounts pending"
           icon={WalletCards}
-          accent="#dc2626"
+          accent="#b91c1c"
           alert={true}
         />
         <KpiCard
@@ -282,7 +282,7 @@ export function CeoDashboardHome({
           value={metrics.invoices.toString()}
           sub="Awaiting CEO review"
           icon={FileText}
-          accent="#d97706"
+          accent="#b45309"
           alert={metrics.invoices > 0}
         />
         <KpiCard
@@ -509,12 +509,6 @@ export function CeoDashboardHome({
           <div className="ceo2-attendance-list">
             {attendanceToday.map((person) => (
               <div className="ceo2-att-row" key={person.name}>
-                <span
-                  className={
-                    "ceo2-att-dot ceo2-att-dot-" +
-                    person.status.toLowerCase()
-                  }
-                />
                 <div className="ceo2-att-info">
                   <strong>{person.name}</strong>
                   <small>{person.department}</small>
@@ -596,10 +590,7 @@ export function CeoDashboardHome({
               <span className="status-pill in-progress">Active</span>
             </div>
             <div className="ceo2-van-row">
-              <span
-                className="ceo2-van-icon"
-                style={{ background: "#fff3e0", color: "#d97706" }}
-              >
+              <span className="ceo2-van-icon is-maintenance">
                 <Truck size={13} />
               </span>
               <div>
@@ -640,17 +631,6 @@ export function CeoDashboardHome({
                     )
                   }
                 >
-                  <span
-                    className="ceo2-notif-dot"
-                    style={{
-                      background:
-                        n.kind === "Project approval"
-                          ? "#2563eb"
-                          : n.kind === "Quotation"
-                          ? "#15803d"
-                          : "#d97706",
-                    }}
-                  />
                   <div className="ceo2-notif-body">
                     <strong>{n.title}</strong>
                     <small>{n.detail}</small>

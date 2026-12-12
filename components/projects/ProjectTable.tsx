@@ -1,7 +1,7 @@
 import React from "react";
 import { Eye } from "lucide-react";
 import { Project, ProjectApprovalStatus, ProjectProgressStatus } from "../../lib/types";
-import { formatDate, statusColors } from "../../lib/dummy-data/mock-data";
+import { formatDate } from "../../lib/dummy-data/mock-data";
 
 const approvalStatus = (project: Project): ProjectApprovalStatus =>
   project.approvalStatus ??
@@ -45,10 +45,6 @@ export function ProjectTable({
               </td>
               <td>
                 <button className="project-link" onClick={() => onSelect(p)}>
-                  <span
-                    className="project-dot"
-                    style={{ background: statusColors[p.status] }}
-                  />
                   <strong>{p.name}</strong>
                 </button>
               </td>

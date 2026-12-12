@@ -377,7 +377,7 @@ export function FinanceDashboard({
           value={usdShort(totalRevenue)}
           sub={`${invoices.filter((i) => i.status === "Approved").length} approved invoices`}
           icon={CircleDollarSign}
-          tone="indigo"
+          tone="blue"
         />
         <SummaryCard
           label="Pending payments"

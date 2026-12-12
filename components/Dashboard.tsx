@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Plus,
   Search,
   ReceiptText,
   ShieldCheck,
@@ -773,13 +774,10 @@ export function Dashboard({
             <strong>{active}</strong>
           </div>
           <div className="topbar-actions">
-            <div className="topbar-user-meta">
-              <strong>{user.name}</strong>
-              <small>{user.role}</small>
-            </div>
-            <div className="avatar">
-              {user.firstName.slice(0, 2).toUpperCase()}
-            </div>
+            <span className="topbar-role-context">
+              <ShieldCheck size={14} />
+              <span>{user.role}</span>
+            </span>
           </div>
         </header>
         <div className="page-content">
@@ -887,17 +885,19 @@ export function Dashboard({
                   projects={projects}
                   user={user}
                   canManage={isCeo || isHoo}
+                  embedded
                   onSave={saveClient}
                   onDelete={deleteClient}
                 />
               )}
-              {resourceTab === "Equipment" && <EquipmentManagementPage projects={projects} />}
-              {resourceTab === "Staff" && <StaffManagementPage />}
+              {resourceTab === "Equipment" && <EquipmentManagementPage projects={projects} embedded />}
+              {resourceTab === "Staff" && <StaffManagementPage embedded />}
               {resourceTab === "Services" && (
                 <ServicesManagementPage
                   projects={projects}
                   role={role}
                   actorName={user.name}
+                  embedded
                   onNotify={notify}
                 />
               )}
@@ -1091,23 +1091,26 @@ export function Dashboard({
                       />
                     ) : (
                     <>
-                    <PageHeader
-                      eyebrow=""
-                      title="Projects"
-                      copy=""
-                      action={
-                        isCeo || isFinance
-                          ? undefined
-                          : isHoo
-                            ? "Create project"
-                            : "New project"
-                      }
-                      onAction={() =>
-                        isHoo
-                          ? setShowProjectWorkspace(true)
-                          : setDialog("new")
-                      }
-                    />
+                    <div className="resource-subview-bar">
+                      <div>
+                        <h2>Projects</h2>
+                        <p>Active project submissions, approvals, and production schedules.</p>
+                      </div>
+                      {!(isCeo || isFinance) && (
+                        <button
+                          type="button"
+                          className="button button-primary"
+                          onClick={() =>
+                            isHoo
+                              ? setShowProjectWorkspace(true)
+                              : setDialog("new")
+                          }
+                        >
+                          <Plus size={16} />
+                          {isHoo ? "Create project" : "New project"}
+                        </button>
+                      )}
+                    </div>
                     <div className="filter-bar">
                       <label className="custom-filter">
                         Filter projects

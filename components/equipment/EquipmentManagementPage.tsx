@@ -23,8 +23,10 @@ import { MaintenanceTab } from "./MaintenanceTab";
 
 export function EquipmentManagementPage({
   projects = [],
+  embedded = false,
 }: {
   projects?: Project[];
+  embedded?: boolean;
 }) {
   const { state, role, canManageOperations, canManageFinancePayments } =
     useEquipmentWorkspace();
@@ -83,11 +85,20 @@ export function EquipmentManagementPage({
 
   return (
     <section className="page-section equipment-page eqp-workspace">
-      <PageHeader
-        eyebrow="RESOURCES / EQUIPMENT ERP"
-        title="Equipment Management"
-        copy="Unified internal inventory (including OB Vans), external supplier rentals, project conflict prevention, and maintenance."
-      />
+      {embedded ? (
+        <div className="resource-subview-bar">
+          <div>
+            <h2>Equipment Management</h2>
+            <p>Unified internal inventory (including OB Vans), external supplier rentals, project conflict prevention, and maintenance.</p>
+          </div>
+        </div>
+      ) : (
+        <PageHeader
+          eyebrow="RESOURCES / EQUIPMENT ERP"
+          title="Equipment Management"
+          copy="Unified internal inventory (including OB Vans), external supplier rentals, project conflict prevention, and maintenance."
+        />
+      )}
 
       <div className="eqp-role-strip">
         <span>{roleHint}</span>
