@@ -17,6 +17,7 @@ export { ProjectDetailModal } from "./projects/ProjectDetailModal";
 export { ClientManagementPage } from "./clients/ClientManagementPage";
 export { EquipmentManagementPage } from "./equipment/EquipmentManagementPage";
 export { StaffManagementPage } from "./staff/StaffManagementPage";
+export { ServicesManagementPage } from "./services/ServicesManagementPage";
 export { ProjectCalendar } from "./calendar/ProjectCalendar";
 export { ProjectGraphs } from "./dashboard/ProjectGraphs";
 export { DashboardHome } from "./dashboard/DashboardHome";

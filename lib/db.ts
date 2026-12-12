@@ -4,6 +4,46 @@ import { Pool } from 'pg';
 // In Next.js, this ensures we don't create multiple pools during development hot reloads
 let pool: Pool | null = null;
 
+const PLACEHOLDER_DB_HOSTS = new Set([
+  'host',
+  'your-host',
+  'your_host',
+  'db-host',
+  'db_host',
+  'hostname',
+  'placeholder',
+  'example.com',
+]);
+
+export function isDatabaseConfigured(): boolean {
+  const connectionString = process.env.DATABASE_URL?.trim();
+  if (!connectionString) return false;
+  try {
+    const parsed = new URL(connectionString);
+    const hostname = parsed.hostname.toLowerCase();
+    if (!hostname || PLACEHOLDER_DB_HOSTS.has(hostname)) {
+      return false;
+    }
+    return parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:';
+  } catch {
+    return false;
+  }
+}
+
+function createMockPool(): Pool {
+  console.warn('[AI Studio] DB not connected — mock active');
+  const emptyResult = { rows: [], rowCount: 0, command: '', oid: 0, fields: [] };
+  const mockClient = {
+    query: async () => emptyResult,
+    release: () => {},
+  };
+  return {
+    query: async () => emptyResult,
+    connect: async () => mockClient,
+    on: () => {},
+  } as unknown as Pool;
+}
+
 function shouldUseSsl(connectionString: string | undefined): boolean {
   const explicitSetting = process.env.DATABASE_SSL?.toLowerCase();
 
@@ -19,22 +59,31 @@ function shouldUseSsl(connectionString: string | undefined): boolean {
   }
 }
 
-function getPool() {
+function getPool(): Pool {
   if (!pool) {
     const connectionString = process.env.DATABASE_URL;
 
-    pool = new Pool({
-      connectionString,
-      ssl: shouldUseSsl(connectionString),
-      max: 20, // Maximum number of clients in the pool
-      idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
-      connectionTimeoutMillis: 2000, // Return an error after 2 seconds if connection can't be established
-    });
+    if (!isDatabaseConfigured() || !connectionString) {
+      pool = createMockPool();
+      return pool;
+    }
 
-    // Handle pool errors
-    pool.on('error', (err) => {
-      console.error('Unexpected error on idle client', err);
-    });
+    try {
+      pool = new Pool({
+        connectionString,
+        ssl: shouldUseSsl(connectionString),
+        max: 20, // Maximum number of clients in the pool
+        idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
+        connectionTimeoutMillis: 2000, // Return an error after 2 seconds if connection can't be established
+      });
+
+      // Handle pool errors
+      pool.on('error', (err) => {
+        console.error('Unexpected error on idle client', err);
+      });
+    } catch {
+      pool = createMockPool();
+    }
   }
 
   return pool;

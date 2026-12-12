@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { FormEvent, useState } from "react";
 import {
@@ -15,8 +15,10 @@ import {
   Edit2,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   FileText,
   Filter,
+  Folder,
   HardDrive,
   Key,
   LayoutDashboard,
@@ -337,9 +339,9 @@ function AdminDashboard({ users, onNavigate }: { users: AdminUser[]; onNavigate:
               ["User Management",       UserPlus,   "Add or manage system users"],
               ["Roles & Permissions",   Shield,     "Update access controls"],
               ["Department Management", Package,    "Manage departments & heads"],
-              ["System Settings",       Settings,   "Company info & configuration"],
-              ["Backup & Health",       Database,   "Backup and health status"],
-              ["Audit Logs",            Activity,   "View system audit trail"],
+              ["System Settings",          Settings, "Company info & configuration"],
+              ["Backup & System Health",   Database, "Backup and health status"],
+              ["Audit Logs",               Activity, "View system audit trail"],
             ] as [Section, typeof Users, string][]).map(([section, Icon, desc]) => (
               <button key={section} className="adm-quick-item" onClick={() => onNavigate(section)}>
                 <Icon size={15} />
@@ -1187,10 +1189,11 @@ function DocumentsTemplates({ onNotify }: { onNotify: (msg: string) => void }) {
   }
 
   const typeIcon = (type: string) => {
-    if (type === "PDF") return "📄";
-    if (type === "DOCX") return "📝";
-    if (type === "ZIP") return "🗜️";
-    return "📁";
+    if (type === "PDF") return <FileText size={18} />;
+    if (type === "DOCX") return <FileText size={18} />;
+    if (type === "XLSX") return <FileSpreadsheet size={18} />;
+    if (type === "ZIP") return <Archive size={18} />;
+    return <Folder size={18} />;
   };
 
   return (
@@ -1630,14 +1633,16 @@ export function AdministrationPage({
   active,
   user,
   onNotify,
+  onNavigate,
 }: {
   active: string;
   user: UserType;
   onNotify: (msg: string) => void;
+  onNavigate?: (section: string) => void;
 }) {
   const section = active as Section;
 
-  if (section === "Dashboard")            return <AdminDashboard users={seedUsers} onNavigate={() => {}} />;
+  if (section === "Dashboard")            return <AdminDashboard users={seedUsers} onNavigate={(s) => onNavigate?.(s)} />;
   if (section === "User Management")      return <UserManagement onNotify={onNotify} />;
   if (section === "Roles & Permissions")  return <RolesPermissions onNotify={onNotify} />;
   if (section === "Department Management") return <DepartmentManagement onNotify={onNotify} />;
@@ -1647,6 +1652,6 @@ export function AdministrationPage({
   if (section === "System Settings")      return <SystemSettings onNotify={onNotify} />;
   if (section === "Backup & System Health") return <BackupHealth onNotify={onNotify} />;
 
-  return <AdminDashboard users={seedUsers} onNavigate={() => {}} />;
+  return <AdminDashboard users={seedUsers} onNavigate={(s) => onNavigate?.(s)} />;
 }
 

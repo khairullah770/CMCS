@@ -1,8 +1,17 @@
 "use client";
 
 import React, { FormEvent, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { useAuth } from "../../lib/context/AuthContext";
+
+const demoAccounts = [
+  { role: "CEO", email: "ceo@demo.chinar.tv", pass: "ChinarCEO@2026" },
+  { role: "Operations", email: "hoo@demo.chinar.tv", pass: "ChinarOps@2026" },
+  { role: "Finance", email: "finance@demo.chinar.tv", pass: "ChinarFinance@2026" },
+  { role: "Technical", email: "technical@demo.chinar.tv", pass: "ChinarTech@2026" },
+  { role: "Production", email: "production@demo.chinar.tv", pass: "ChinarProd@2026" },
+  { role: "Admin", email: "admin@demo.chinar.tv", pass: "ChinarAdmin@2026" },
+];
 
 export function Login({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState("");
@@ -41,6 +50,11 @@ export function Login({ onLogin }: { onLogin: () => void }) {
             Coordinate projects, people, finance, and field operations in one
             shared CMCS workspace
           </p>
+          <div className="auth-hero-highlights">
+            <span><CheckCircle2 size={15} /> Project &amp; crew scheduling</span>
+            <span><CheckCircle2 size={15} /> Quotations, invoices &amp; payments</span>
+            <span><CheckCircle2 size={15} /> Role-based approvals</span>
+          </div>
         </div>
         <div className="auth-hero-foot">
           <span>Chinar Media Consulting Services</span>
@@ -106,12 +120,21 @@ export function Login({ onLogin }: { onLogin: () => void }) {
           <details className="auth-demo-hint">
             <summary>Demo credentials</summary>
             <div className="auth-demo-accounts">
-              <small>CEO: ceo@demo.chinar.tv / ChinarCEO@2026</small>
-              <small>Operations: hoo@demo.chinar.tv / ChinarOps@2026</small>
-              <small>Finance: finance@demo.chinar.tv / ChinarFinance@2026</small>
-              <small>Technical: technical@demo.chinar.tv / ChinarTech@2026</small>
-              <small>Production: production@demo.chinar.tv / ChinarProd@2026</small>
-              <small>Admin: admin@demo.chinar.tv / ChinarAdmin@2026</small>
+              {demoAccounts.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  className="auth-demo-account-btn"
+                  onClick={() => {
+                    setEmail(acc.email);
+                    setPassword(acc.pass);
+                    setError("");
+                  }}
+                >
+                  <strong>{acc.role}</strong>
+                  <span>{acc.email} / {acc.pass}</span>
+                </button>
+              ))}
             </div>
           </details>
           <p className="auth-authorized">For CMCS employees</p>

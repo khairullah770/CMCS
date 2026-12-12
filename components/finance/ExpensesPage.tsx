@@ -962,18 +962,31 @@ export function ExpensesPage({
   const [receipt, setReceipt] = useState<File | null>(null);
   const pageSize = 6;
 
-  // Load from localStorage
+  // Load from localStorage and merge any external rental expenses
   useEffect(() => {
+    let base: Expense[] = seedExpenses(projects);
     const saved = window.localStorage.getItem(storageKey);
     if (saved) {
       try {
-        setExpenses(JSON.parse(saved) as Expense[]);
+        base = JSON.parse(saved) as Expense[];
       } catch {
-        setExpenses(seedExpenses(projects));
+        base = seedExpenses(projects);
       }
-    } else {
-      setExpenses(seedExpenses(projects));
     }
+    const syncedRaw = window.localStorage.getItem("cmcsSyncedRentalExpenses");
+    if (syncedRaw) {
+      try {
+        const syncedRentals = JSON.parse(syncedRaw) as Expense[];
+        if (Array.isArray(syncedRentals) && syncedRentals.length > 0) {
+          const nonRental = base.filter((e) => !e.id.startsWith("EXP-RENT-"));
+          setExpenses([...syncedRentals, ...nonRental]);
+          return;
+        }
+      } catch {
+        // ignore parse issues
+      }
+    }
+    setExpenses(base);
   }, [projects]);
 
   // Persist to localStorage

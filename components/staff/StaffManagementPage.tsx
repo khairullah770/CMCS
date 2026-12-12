@@ -2,7 +2,9 @@
 
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import {
+  Briefcase,
   Check,
+  CheckCircle2,
   Edit3,
   Mail,
   MapPin,
@@ -13,6 +15,7 @@ import {
   Upload,
   UserCheck,
   UserRound,
+  Users,
   X,
 } from "lucide-react";
 import { PageHeader } from "../common/PageHeader";
@@ -838,35 +841,57 @@ export function StaffManagementPage() {
       )}
       {staffView === "Crew" && (
         <>
-      <div className="staff-summary-row">
-        <div className="panel staff-summary-card">
-          <UserRound size={18} />
-          <strong>{items.length}</strong>
-          <small>Total crew profiles</small>
+      <div className="eqp-kpi-grid">
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">Total Crew Profiles</span>
+            <span className="eqp-kpi-icon eqp-icon-blue">
+              <Users size={18} />
+            </span>
+          </div>
+          <div className="eqp-kpi-value">{items.length}</div>
+          <div className="eqp-kpi-sub">
+            {items.filter((item) => item.staffType === "External Crew").length} external crew ·{" "}
+            {availableFunctions.length} functions
+          </div>
         </div>
-        <div className="panel staff-summary-card">
-          <UserRound size={18} />
-          <strong>
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">Freelancers</span>
+            <span className="eqp-kpi-icon eqp-icon-indigo">
+              <Briefcase size={18} />
+            </span>
+          </div>
+          <div className="eqp-kpi-value">
             {items.filter((item) => item.staffType === "Freelancer").length}
-          </strong>
-          <small>Freelancers</small>
+          </div>
+          <div className="eqp-kpi-sub">Independent production specialists</div>
         </div>
-        <div className="panel staff-summary-card">
-          <Check size={18} />
-          <strong>
-            {
-              items.filter((item) => item.availabilityStatus === "Available")
-                .length
-            }
-          </strong>
-          <small>Available now</small>
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">Available Now</span>
+            <span className="eqp-kpi-icon eqp-icon-green">
+              <CheckCircle2 size={18} />
+            </span>
+          </div>
+          <div className="eqp-kpi-value">
+            {items.filter((item) => item.availabilityStatus === "Available").length}
+          </div>
+          <div className="eqp-kpi-sub">
+            {items.filter((item) => item.availabilityStatus !== "Available").length} currently unavailable
+          </div>
         </div>
-        <div className="panel staff-summary-card">
-          <Mail size={18} />
-          <strong>
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">Active Records</span>
+            <span className="eqp-kpi-icon eqp-icon-slate">
+              <UserCheck size={18} />
+            </span>
+          </div>
+          <div className="eqp-kpi-value">
             {items.filter((item) => item.recordStatus === "Active").length}
-          </strong>
-          <small>Active records</small>
+          </div>
+          <div className="eqp-kpi-sub">Cleared for project assignment</div>
         </div>
       </div>
 

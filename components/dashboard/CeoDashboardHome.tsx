@@ -73,7 +73,6 @@ function KpiCard({
       className="ceo2-kpi"
       style={{ "--kpi-accent": accent } as React.CSSProperties}
     >
-      {alert && <span className="ceo2-kpi-alert-dot" />}
       <div className="ceo2-kpi-top">
         <span className="ceo2-kpi-label">{label}</span>
         <span
@@ -291,7 +290,7 @@ export function CeoDashboardHome({
           value={present.toString()}
           sub={`${absent} absent · ${late} late`}
           icon={Users}
-          accent="#6657d8"
+          accent="#15803d"
         />
       </div>
 
@@ -563,7 +562,7 @@ export function CeoDashboardHome({
                 style={
                   {
                     "--pct": "64",
-                    "--color": "#6657d8",
+                    "--color": "#15803d",
                   } as React.CSSProperties
                 }
               >
@@ -648,8 +647,8 @@ export function CeoDashboardHome({
                         n.kind === "Project approval"
                           ? "#2563eb"
                           : n.kind === "Quotation"
-                          ? "#6657d8"
-                          : "#f59e0b",
+                          ? "#15803d"
+                          : "#d97706",
                     }}
                   />
                   <div className="ceo2-notif-body">

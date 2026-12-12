@@ -33,96 +33,76 @@ function ProjectDetailModal({
   onClose: () => void;
 }) {
   const pStart = parseDate(project.start);
-  const pEnd   = parseDate(project.end);
+  const pEnd = parseDate(project.end);
   const dur = Math.max(1, Math.round((pEnd.getTime() - pStart.getTime()) / 86400000) + 1);
-  const accentColor = statusColors[project.status] || "#2563eb";
 
-  const FieldCard = ({ label, value }: { label: string; value: string }) => (
-    <div style={{ display:"flex", flexDirection:"column", gap:"3px",
-                  background:"#f8fafc", border:"1px solid #e2e8f0",
-                  borderRadius:"10px", padding:"12px 14px" }}>
-      <span style={{ fontSize:"10px", fontWeight:700, textTransform:"uppercase",
-                     letterSpacing:"0.06em", color:"#94a3b8" }}>{label}</span>
-      <span style={{ fontSize:"13px", fontWeight:600, color:"#1e293b",
-                     wordBreak:"break-word" }}>{value}</span>
+  const FieldCard = ({
+    label,
+    value,
+    wide = false,
+  }: {
+    label: string;
+    value: React.ReactNode;
+    wide?: boolean;
+  }) => (
+    <div className={`project-calendar-field-card${wide ? " wide" : ""}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
     </div>
   );
 
   return (
-    <div
-      onClick={onClose}
-      style={{ position:"fixed", inset:0, zIndex:9999,
-               background:"rgba(15,23,42,0.5)",
-               backdropFilter:"blur(4px)",
-               display:"flex", alignItems:"center",
-               justifyContent:"center", padding:"16px" }}
-    >
+    <div className="project-calendar-modal-backdrop" onClick={onClose}>
       <div
+        className="project-calendar-modal"
         onClick={(e) => e.stopPropagation()}
-        style={{ background:"#fff", borderRadius:"16px", width:"100%",
-                 maxWidth:"460px",
-                 boxShadow:"0 24px 56px rgba(15,23,42,0.22),0 4px 16px rgba(15,23,42,0.1)",
-                 overflow:"hidden" }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={project.name}
       >
-        {/* Header */}
-        <div style={{ borderTop:`4px solid ${accentColor}`,
-                      background:"#f8fafc", borderBottom:"1px solid #e2e8f0",
-                      padding:"18px 20px 14px",
-                      display:"flex", alignItems:"flex-start",
-                      justifyContent:"space-between", gap:"12px" }}>
-          <div style={{ display:"flex", flexDirection:"column", gap:"6px", minWidth:0 }}>
+        <div className="project-calendar-modal-head">
+          <div>
             <span
-              className={"status-pill " + project.status.toLowerCase().replace(" ", "-")}
-              style={{ fontSize:"11px", alignSelf:"flex-start" }}
+              className={
+                "status-pill " + project.status.toLowerCase().replace(" ", "-")
+              }
             >
               {project.status}
             </span>
-            <h2 style={{ margin:0, fontSize:"16px", fontWeight:700,
-                         color:"#0f172a", lineHeight:1.3, wordBreak:"break-word" }}>
-              {project.name}
-            </h2>
+            <h2>{project.name}</h2>
           </div>
           <button
+            className="icon-button"
             onClick={onClose}
             aria-label="Close"
-            style={{ flexShrink:0, display:"flex", alignItems:"center",
-                     justifyContent:"center", width:"32px", height:"32px",
-                     borderRadius:"8px", border:"1px solid #e2e8f0",
-                     background:"#fff", cursor:"pointer", color:"#64748b" }}
           >
             <X size={17} />
           </button>
         </div>
 
-        {/* Body grid */}
-        <div style={{ padding:"18px 20px",
-                      display:"grid", gridTemplateColumns:"1fr 1fr", gap:"12px" }}>
+        <div className="project-calendar-modal-grid">
           <FieldCard label="Project ID" value={project.id} />
           <FieldCard label="Client" value={project.client} />
           <FieldCard label="Project Lead" value={project.owner} />
           <FieldCard label="Department" value={project.department} />
           <FieldCard label="Budget" value={money(project.budget)} />
           <FieldCard label="Progress" value={`${project.progress}% complete`} />
-          <div style={{ gridColumn:"1 / -1", display:"flex", flexDirection:"column",
-                        gap:"3px", background:"#f8fafc", border:"1px solid #e2e8f0",
-                        borderRadius:"10px", padding:"12px 14px" }}>
-            <span style={{ fontSize:"10px", fontWeight:700, textTransform:"uppercase",
-                           letterSpacing:"0.06em", color:"#94a3b8" }}>Timeline</span>
-            <span style={{ fontSize:"13px", fontWeight:600, color:"#1e293b",
-                           display:"flex", alignItems:"center", gap:"8px",
-                           flexWrap:"wrap" }}>
-              {formatDate(project.start)}&nbsp;→&nbsp;{formatDate(project.end)}
-              <span style={{ fontSize:"11px", fontWeight:500, color:"#64748b",
-                             background:"#e2e8f0", borderRadius:"20px",
-                             padding:"1px 8px" }}>{dur} days</span>
-            </span>
-          </div>
+          <FieldCard
+            wide
+            label="Timeline"
+            value={
+              <>
+                {formatDate(project.start)} → {formatDate(project.end)}
+                <span className="project-calendar-duration">{dur} days</span>
+              </>
+            }
+          />
         </div>
 
-        {/* Footer */}
-        <div style={{ padding:"12px 20px 16px", borderTop:"1px solid #f1f5f9",
-                      display:"flex", justifyContent:"flex-end" }}>
-          <button className="button button-secondary" onClick={onClose}>Close</button>
+        <div className="project-calendar-modal-foot">
+          <button className="button button-secondary" onClick={onClose}>
+            Close
+          </button>
         </div>
       </div>
     </div>

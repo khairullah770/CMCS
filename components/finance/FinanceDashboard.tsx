@@ -555,7 +555,7 @@ export function FinanceDashboard({
               <Bar
                 dataKey="amount"
                 name="Amount"
-                fill="#6657d8"
+                fill="#2563eb"
                 radius={[0, 3, 3, 0]}
               />
             </BarChart>
@@ -801,7 +801,7 @@ export function FinanceDashboard({
                   <span
                     style={{
                       width: `${Math.round((item.amount / expenseByCategory[0].amount) * 100)}%`,
-                      background: "#6657d8",
+                      background: "#2563eb",
                     }}
                   />
                 </div>

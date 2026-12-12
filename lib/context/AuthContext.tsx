@@ -4,9 +4,33 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { users } from '../dummy-data/mock-data';
 
 // API Base URL from environment variable
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3000';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '';
 const LOCAL_USER_STORAGE_KEY = 'cmcs-demo-user';
 const LOCAL_ACCESS_TOKEN = 'cmcs-demo-access-token';
+
+function safeStorageGet(key: string): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors in restricted iframe contexts
+  }
+}
+
+function safeStorageRemove(key: string): void {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors in restricted iframe contexts
+  }
+}
 
 interface User {
   id: string;
@@ -55,7 +79,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // Load tokens from localStorage on mount
   useEffect(() => {
-    const storedLocalUser = localStorage.getItem(LOCAL_USER_STORAGE_KEY);
+    const storedLocalUser = safeStorageGet(LOCAL_USER_STORAGE_KEY);
     if (storedLocalUser) {
       try {
         setUser(JSON.parse(storedLocalUser));
@@ -64,12 +88,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return;
       } catch (error) {
         console.error('Failed to restore local demo session:', error);
-        localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
+        safeStorageRemove(LOCAL_USER_STORAGE_KEY);
       }
     }
 
-    const storedAccessToken = localStorage.getItem('accessToken');
-    const storedRefreshToken = localStorage.getItem('refreshToken');
+    const storedAccessToken = safeStorageGet('accessToken');
+    const storedRefreshToken = safeStorageGet('refreshToken');
 
     if (storedAccessToken && storedRefreshToken) {
       setAccessToken(storedAccessToken);
@@ -95,8 +119,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setUser(data.data.user);
       } else {
         // Token is invalid, clear storage
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
+        safeStorageRemove('accessToken');
+        safeStorageRemove('refreshToken');
         setAccessToken(null);
         setRefreshToken(null);
         setUser(null);
@@ -132,7 +156,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       status: 'active',
     };
 
-    localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(localUser));
+    safeStorageSet(LOCAL_USER_STORAGE_KEY, JSON.stringify(localUser));
     setAccessToken(LOCAL_ACCESS_TOKEN);
     setRefreshToken(null);
     setUser(localUser);
@@ -166,7 +190,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // Logout function
   async function logout() {
-    localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
+    safeStorageRemove(LOCAL_USER_STORAGE_KEY);
     setAccessToken(null);
 
     if (refreshToken) {
@@ -184,8 +208,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     // Clear local state and storage
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
+    safeStorageRemove('accessToken');
+    safeStorageRemove('refreshToken');
     setAccessToken(null);
     setRefreshToken(null);
     setUser(null);

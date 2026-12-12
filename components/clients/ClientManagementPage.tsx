@@ -667,44 +667,44 @@ export function ClientManagementPage({
         action={canManage ? "Create client" : undefined}
         onAction={() => setDialog("new")}
       />
-      <div className="client-summary-row">
-        <div className="panel client-summary-card">
-          <span className="client-summary-icon client-summary-icon-purple">
-            <Building2 size={18} />
-          </span>
-          <span>
-            <strong>{clients.length}</strong>
-            <small>Total clients</small>
-          </span>
-          <em>All records</em>
+      <div className="eqp-kpi-grid is-3">
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">Total Clients</span>
+            <span className="eqp-kpi-icon eqp-icon-indigo">
+              <Building2 size={18} />
+            </span>
+          </div>
+          <div className="eqp-kpi-value">{clients.length}</div>
+          <div className="eqp-kpi-sub">All active commercial records</div>
         </div>
-        <div className="panel client-summary-card">
-          <span className="client-summary-icon client-summary-icon-blue">
-            <UserRound size={18} />
-          </span>
-          <span>
-            <strong>
-              {clients.filter((client) => client.type === "Individual").length}
-            </strong>
-            <small>Individual clients</small>
-          </span>
-          <em>
-            {clients.filter((client) => client.type !== "Individual").length}{" "}
-            organizations
-          </em>
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">Individual Clients</span>
+            <span className="eqp-kpi-icon eqp-icon-blue">
+              <UserRound size={18} />
+            </span>
+          </div>
+          <div className="eqp-kpi-value">
+            {clients.filter((client) => client.type === "Individual").length}
+          </div>
+          <div className="eqp-kpi-sub">
+            {clients.filter((client) => client.type !== "Individual").length} organizations & companies
+          </div>
         </div>
-        <div className="panel client-summary-card">
-          <span className="client-summary-icon client-summary-icon-green">
-            <Mail size={18} />
-          </span>
-          <span>
-            <strong>{clients.filter((client) => client.email).length}</strong>
-            <small>With email contact</small>
-          </span>
-          <em>
-            {projects.filter((project) => project.clientId).length} linked
-            projects
-          </em>
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">Verified Email Contacts</span>
+            <span className="eqp-kpi-icon eqp-icon-green">
+              <Mail size={18} />
+            </span>
+          </div>
+          <div className="eqp-kpi-value">
+            {clients.filter((client) => client.email).length}
+          </div>
+          <div className="eqp-kpi-sub">
+            {projects.filter((project) => project.clientId).length} linked CMCS projects
+          </div>
         </div>
       </div>
       <div className="filter-bar clients-toolbar">

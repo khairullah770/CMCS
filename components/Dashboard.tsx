@@ -33,6 +33,7 @@ import {
   Contact,
   CircleDollarSign,
   CalendarCheck2,
+  Clapperboard,
 } from "lucide-react";
 import {
   Approval,
@@ -81,8 +82,11 @@ import { RateCardPage } from "./production/RateCardPage";
 import { AdministrationPage } from "./administration/AdministrationPage";
 import { ClientManagementPage } from "./clients/ClientManagementPage";
 import { EquipmentManagementPage } from "./equipment/EquipmentManagementPage";
+import { EquipmentProvider, useEquipmentWorkspace } from "../lib/context/EquipmentContext";
 import { StaffManagementPage } from "./staff/StaffManagementPage";
+import { ServicesManagementPage } from "./services/ServicesManagementPage";
 import { RemindersPage } from "./reminders/RemindersPage";
+import { staffSeed } from "../lib/dummy-data/staff";
 
 const nav = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -176,13 +180,56 @@ const productionNav = [
   { label: "Attendance", icon: UserCheck },
 ];
 
-const resourceTabs = ["Client", "Staff", "Equipment"] as const;
+const resourceTabs = ["Client", "Staff", "Equipment", "Services"] as const;
 type ResourceTab = (typeof resourceTabs)[number];
 const resourceMeta: Record<ResourceTab, { icon: typeof Contact; description: string; count: string }> = {
   Client: { icon: Contact, description: "Manage client relationships and project contacts.", count: "CRM" },
   Staff: { icon: Users, description: "Coordinate staff records and resource availability.", count: "People" },
-  Equipment: { icon: Package, description: "Track production assets, value and availability.", count: "14 assets" },
+  Equipment: { icon: Package, description: "Track production assets, value and availability.", count: "Assets" },
+  Services: { icon: Clapperboard, description: "Manage video editing, satellite uplinks, live broadcast and studio services.", count: "Catalog" },
 };
+
+function ResourcesWorkspaceTabs({
+  resourceTab,
+  onSelectTab,
+  clientCount,
+  staffCount,
+}: {
+  resourceTab: ResourceTab;
+  onSelectTab: (tab: ResourceTab) => void;
+  clientCount: number;
+  staffCount: number;
+}) {
+  const { state } = useEquipmentWorkspace();
+  const dynamicCounts: Record<ResourceTab, string> = {
+    Client: `${clientCount}`,
+    Staff: `${staffCount}`,
+    Equipment: `${state.internalEquipment.length}`,
+    Services: "CMCS",
+  };
+
+  return (
+    <div className="resources-tabs" role="tablist" aria-label="Resource categories">
+      {resourceTabs.map((tab) => {
+        const Icon = resourceMeta[tab].icon;
+        return (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            aria-selected={resourceTab === tab}
+            className={resourceTab === tab ? "selected" : ""}
+            onClick={() => onSelectTab(tab)}
+          >
+            <Icon size={15} />
+            <span>{tab}</span>
+            <small>{dynamicCounts[tab]}</small>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function Dashboard({
   user,
@@ -625,7 +672,8 @@ export function Dashboard({
   }
 
   return (
-    <div className={"app-shell is-visible " + (isHoo ? "heo-shell" : "")}>
+    <EquipmentProvider role={role} actorName={user.name} projects={projects} onNotify={notify}>
+      <div className={"app-shell is-visible " + (isHoo ? "heo-shell" : "")}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -725,6 +773,10 @@ export function Dashboard({
             <strong>{active}</strong>
           </div>
           <div className="topbar-actions">
+            <div className="topbar-user-meta">
+              <strong>{user.name}</strong>
+              <small>{user.role}</small>
+            </div>
             <div className="avatar">
               {user.firstName.slice(0, 2).toUpperCase()}
             </div>
@@ -781,6 +833,7 @@ export function Dashboard({
                 active="Dashboard"
                 user={user}
                 onNotify={notify}
+                onNavigate={setActive}
               />
             ) : (
               <DashboardHome
@@ -818,33 +871,16 @@ export function Dashboard({
           {active === "Resources" && showResources && (
             <section className="page-section resources-page">
               <PageHeader
-                eyebrow="RESOURCES"
+                eyebrow="OPERATIONAL RESOURCES"
                 title="Resources"
-                copy="Manage the people, equipment and operational resources used by CMCS."
+                copy={resourceMeta[resourceTab].description}
               />
-              <div className="resources-command-bar">
-                <div>
-                  <span className="eyebrow">RESOURCE WORKSPACE</span>
-                  <strong>{resourceTab} workspace</strong>
-                  <p>{resourceMeta[resourceTab].description}</p>
-                </div>
-                <span className="resources-command-status"><span /> Live workspace</span>
-              </div>
-              <div className="resources-tabs" role="tablist" aria-label="Resource categories">
-                {resourceTabs.map((tab) => (
-                  <button
-                    key={tab}
-                    role="tab"
-                    aria-selected={resourceTab === tab}
-                    className={resourceTab === tab ? "selected" : ""}
-                    onClick={() => setResourceTab(tab)}
-                  >
-                    {(() => { const Icon = resourceMeta[tab].icon; return <Icon size={15} />; })()}
-                    <span>{tab}</span>
-                    <small>{resourceMeta[tab].count}</small>
-                  </button>
-                ))}
-              </div>
+              <ResourcesWorkspaceTabs
+                resourceTab={resourceTab}
+                onSelectTab={setResourceTab}
+                clientCount={clients.length}
+                staffCount={staffSeed.length}
+              />
               {resourceTab === "Client" && (
                 <ClientManagementPage
                   clients={clients}
@@ -855,9 +891,20 @@ export function Dashboard({
                   onDelete={deleteClient}
                 />
               )}
-              {resourceTab === "Equipment" && <EquipmentManagementPage />}
+              {resourceTab === "Equipment" && <EquipmentManagementPage projects={projects} />}
               {resourceTab === "Staff" && <StaffManagementPage />}
-              {resourceTab !== "Client" && resourceTab !== "Equipment" && resourceTab !== "Staff" && (
+              {resourceTab === "Services" && (
+                <ServicesManagementPage
+                  projects={projects}
+                  role={role}
+                  actorName={user.name}
+                  onNotify={notify}
+                />
+              )}
+              {resourceTab !== "Client" &&
+                resourceTab !== "Equipment" &&
+                resourceTab !== "Staff" &&
+                resourceTab !== "Services" && (
                 <ModulePage
                   active={`Resources / ${resourceTab}`}
                   user={user}
@@ -876,7 +923,7 @@ export function Dashboard({
               onDelete={deleteClient}
             />
           )}
-          {active === "Equipment" && <EquipmentManagementPage />}
+          {active === "Equipment" && <EquipmentManagementPage projects={projects} />}
           {active === "Expenses" && (
             <ExpensesPage projects={projects} role={role} onNotify={notify} />
           )}
@@ -911,6 +958,7 @@ export function Dashboard({
               active={active}
               user={user}
               onNotify={notify}
+              onNavigate={setActive}
             />
           )}
           {isAdministrationEmployee && active !== "Dashboard" && active !== "Employees" && active !== "Clients" && (
@@ -971,8 +1019,10 @@ export function Dashboard({
                 copy="Manage projects and review the production calendar."
               />
               <div className="production-subsections">
-                <div className="production-subsection-tabs">
+                <div className="production-subsection-tabs" role="tablist" aria-label="Production sections">
                   <button
+                    role="tab"
+                    aria-selected={productionView === "Projects"}
                     className={productionView === "Projects" ? "active" : ""}
                     onClick={() => setProductionView("Projects")}
                   >
@@ -981,6 +1031,8 @@ export function Dashboard({
                     <span className="nav-count">{projects.length}</span>
                   </button>
                   <button
+                    role="tab"
+                    aria-selected={productionView === "Project Calendar"}
                     className={
                       productionView === "Project Calendar" ? "active" : ""
                     }
@@ -990,6 +1042,8 @@ export function Dashboard({
                     Project Calendar
                   </button>
                   <button
+                    role="tab"
+                    aria-selected={productionView === "Rate Card"}
                     className={productionView === "Rate Card" ? "active" : ""}
                     onClick={() => setProductionView("Rate Card")}
                   >
@@ -998,6 +1052,8 @@ export function Dashboard({
                   </button>
                   {(isCeo || isHoo || isFinance) && (
                     <button
+                      role="tab"
+                      aria-selected={productionView === "Invoices"}
                       className={productionView === "Invoices" ? "active" : ""}
                       onClick={() => setProductionView("Invoices")}
                     >
@@ -1007,6 +1063,8 @@ export function Dashboard({
                   )}
                   {(isCeo || isHoo || isFinance) && (
                     <button
+                      role="tab"
+                      aria-selected={productionView === "Quotations"}
                       className={productionView === "Quotations" ? "active" : ""}
                       onClick={() => setProductionView("Quotations")}
                     >
@@ -1206,6 +1264,7 @@ export function Dashboard({
         />
       )}
       {toast && <div className="toast">{toast}</div>}
-    </div>
+      </div>
+    </EquipmentProvider>
   );
 }

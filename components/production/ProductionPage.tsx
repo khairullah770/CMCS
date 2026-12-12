@@ -1161,7 +1161,7 @@ export function ProjectCreationView({
           <section className="pc-panel">
             <div className="pc-section-heading">
               <div>
-                <span className="pc-kicker">01 / PROJECT INFORMATION</span>
+                <span className="pc-kicker">PROJECT INFORMATION</span>
                 <h2>Project brief</h2>
               </div>
             </div>
@@ -1277,7 +1277,7 @@ export function ProjectCreationView({
           <section className="pc-panel pc-resources-panel">
             <div className="pc-section-heading">
               <div>
-                <span className="pc-kicker">02 / RESOURCES WORKSPACE</span>
+                <span className="pc-kicker">RESOURCES WORKSPACE</span>
                 <h2>Resources and schedule</h2>
               </div>
             </div>
@@ -1650,7 +1650,7 @@ export function ProjectCreationView({
           <section className="pc-panel pc-financial-panel">
             <div className="pc-section-heading">
               <div>
-                <span className="pc-kicker">03 / FINANCIAL INFORMATION</span>
+                <span className="pc-kicker">FINANCIAL INFORMATION</span>
                 <h2>Financial estimate</h2>
               </div>
               <select
@@ -1888,7 +1888,7 @@ export function ProjectCreationView({
           <section className="pc-panel pc-summary-panel">
             <div className="pc-section-heading">
               <div>
-                <span className="pc-kicker">04 / APPROVAL WORKFLOW</span>
+                <span className="pc-kicker">APPROVAL WORKFLOW</span>
                 <h2>Review readiness</h2>
               </div>
             </div>

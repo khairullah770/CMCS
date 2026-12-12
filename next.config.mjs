@@ -1,9 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'standalone',
   allowedDevOrigins: [
     'localhost',
     '127.0.0.1',
     '192.168.7.125',
+    '**.run.app',
+    '*.run.app',
   ],
   async headers() {
     return [
