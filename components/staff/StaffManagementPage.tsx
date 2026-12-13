@@ -3,9 +3,14 @@
 import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import {
   Briefcase,
-  Check,
+  Building2,
+  CalendarDays,
   CheckCircle2,
+  CreditCard,
   Edit3,
+  ExternalLink,
+  FileText,
+  FolderKanban,
   Mail,
   MapPin,
   Phone,
@@ -19,701 +24,549 @@ import {
   X,
 } from "lucide-react";
 import { PageHeader } from "../common/PageHeader";
-import { equipmentFunctions } from "../../lib/dummy-data/equipment";
-import { users } from "../../lib/dummy-data/mock-data";
+import { SaveCrewStaffPayload, useCrewWorkspace } from "../../lib/context/CrewContext";
 import {
-  staffFunctions,
-  staffSeed,
-  StaffFunction,
-  StaffMember,
-} from "../../lib/dummy-data/staff";
+  CrewAvailability,
+  CrewPortfolioDocument,
+  CrewRecordStatus,
+  CrewStaffMember,
+  CrewStaffType,
+} from "../../lib/crew-types";
+import { formatCrewMoney } from "../../lib/crew-logic";
 
-type StaffType = "Freelancer" | "External Crew";
-type Availability = "Available" | "Unavailable";
-type RecordStatus = "Active" | "Inactive";
-
-type CrewForm = {
-  profileImage: string;
-  firstName: string;
-  lastName: string;
+type CrewFormState = {
   prefix: string;
-  jobTitle: string;
-  staffType: StaffType;
-  functions: StaffFunction[];
-  expertise: string;
-  experience: string;
+  fullName: string;
+  photoUrl: string;
+  staffType: CrewStaffType;
+  designation: string;
   mobile: string;
   telephone: string;
   email: string;
   city: string;
   country: string;
+  address: string;
+  experience: string;
+  professionalBio: string;
+  skillsText: string;
+  supplierName: string;
+  companyName: string;
   managedBy: string;
-  company: string;
-  supplier: string;
-  availabilityStatus: Availability;
-  recordStatus: RecordStatus;
+  portfolioDocuments: CrewPortfolioDocument[];
+  availabilityStatus: CrewAvailability;
+  recordStatus: CrewRecordStatus;
 };
 
-const idFor = (prefix: string) =>
-  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-const functionOptions = Array.from(
-  new Map(
-    [
-      ...staffFunctions,
-      ...equipmentFunctions.map((role) => ({ department: "RESOURCES", role })),
-    ].map((item) => [`${item.department}:${item.role}`, item]),
-  ).values(),
-);
-
-  const companyEmployees = Object.values(users);
-
-function functionKey(item: StaffFunction) {
-  return `${item.department}:${item.role}`;
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "ST";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function functionsFor(staff: StaffMember) {
-  return staff.functions?.length ? staff.functions : [staff.function];
-}
-
-function normalizeStaff(staff: StaffMember): StaffMember {
-  const functions = functionsFor(staff);
+function formFromStaff(member?: CrewStaffMember): CrewFormState {
   return {
-    ...staff,
-    functions,
-    staffType:
-      staff.staffType ?? (staff.freelance ? "Freelancer" : "External Crew"),
-    experience: staff.experience ?? "",
-    mobile: staff.mobile ?? "",
-    telephone: staff.telephone ?? "",
-    email:
-      staff.email ??
-      `${staff.firstName.toLowerCase()}.${staff.lastName.toLowerCase()}@cmcs.tv`,
-    supplier: staff.supplier ?? "",
-    availabilityStatus:
-      staff.availabilityStatus ??
-      (staff.unavailable.length ? "Unavailable" : "Available"),
-    recordStatus: staff.recordStatus ?? "Active",
+    prefix: member?.prefix ?? "Mr.",
+    fullName: member?.fullName ?? "",
+    photoUrl: member?.photoUrl ?? "",
+    staffType: member?.staffType ?? "Freelancer",
+    designation: member?.designation ?? "",
+    mobile: member?.mobile ?? "",
+    telephone: member?.telephone ?? "",
+    email: member?.email ?? "",
+    city: member?.city ?? "",
+    country: member?.country ?? "Afghanistan",
+    address: member?.address ?? "",
+    experience: member?.experience ?? "",
+    professionalBio: member?.professionalBio ?? "",
+    skillsText: member?.skills.join(", ") ?? "",
+    supplierName: member?.supplierName ?? "",
+    companyName: member?.companyName ?? "",
+    managedBy: member?.managedBy ?? "Wali Khan (Head of Operations)",
+    portfolioDocuments: member?.portfolioDocuments ?? [],
+    availabilityStatus: member?.availabilityStatus ?? "Available",
+    recordStatus: member?.recordStatus ?? "Active",
   };
 }
 
-function formFromStaff(staff?: StaffMember): CrewForm {
-  const current = staff ? normalizeStaff(staff) : null;
-  return {
-    profileImage: current?.profileImage ?? "",
-    firstName: current?.firstName ?? "",
-    lastName: current?.lastName ?? "",
-    prefix: current?.prefix ?? "Mr.",
-    jobTitle: current?.jobTitle ?? "",
-    staffType: current?.staffType ?? "Freelancer",
-    functions: current?.functions ?? [functionOptions[0]],
-    expertise: current?.expertise.join(", ") ?? "",
-    experience: current?.experience ?? "",
-    mobile: current?.mobile ?? "",
-    telephone: current?.telephone ?? "",
-    email: current?.email ?? "",
-    city: current?.address.city ?? "",
-    country: current?.address.country ?? "Afghanistan",
-    managedBy: current?.managedBy ?? "Head of Operations",
-    company: current?.companies[0]?.company ?? "",
-    supplier: current?.supplier ?? "",
-    availabilityStatus: current?.availabilityStatus ?? "Available",
-    recordStatus: current?.recordStatus ?? "Active",
-  };
-}
-
-function toStaffMember(form: CrewForm, existing?: StaffMember): StaffMember {
-  const functions = form.functions.length
-    ? form.functions
-    : [functionOptions[0]];
-  return {
-    ...(existing ?? {
-      id: idFor("STF"),
-      loginAssigned: false,
-      uiLanguage: "English",
-      address: { street: "", city: "", country: "", zipCode: "" },
-      identity: { nationalId: "", passport: "", dateOfBirth: "" },
-      contract: {
-        employmentType: "External",
-        startDate: "",
-        endDate: "",
-        salary: "",
-      },
-      group: "Production",
-      companies: [],
-      contracts: [],
-      bookings: [],
-      unavailable: [],
-    }),
-    managedBy: form.managedBy,
-    firstName: form.firstName.trim(),
-    lastName: form.lastName.trim(),
-    prefix: form.prefix,
-    jobTitle: form.jobTitle.trim(),
-    freelance: form.staffType === "Freelancer",
-    staffType: form.staffType,
-    function: functions[0],
-    functions,
-    expertise: form.expertise
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-    experience: form.experience.trim(),
-    mobile: form.mobile.trim(),
-    telephone: form.telephone.trim(),
-    email: form.email.trim(),
-    supplier: form.supplier,
-    availabilityStatus: form.availabilityStatus,
-    recordStatus: form.recordStatus,
-    address: {
-      ...(existing?.address ?? { street: "", zipCode: "" }),
-      city: form.city.trim(),
-      country: form.country.trim(),
-    },
-    companies: form.company
-      ? [
-          {
-            id: existing?.companies[0]?.id ?? idFor("SC"),
-            company: form.company,
-          },
-        ]
-      : [],
-  };
-}
-
-function Avatar({
-  staff,
+function StaffAvatar({
+  member,
   large = false,
 }: {
-  staff: StaffMember;
+  member: Pick<CrewStaffMember, "fullName" | "photoUrl" | "staffType">;
   large?: boolean;
 }) {
   return (
-    <span className={large ? "staff-profile-avatar" : "staff-avatar"}>
-      {staff.profileImage ? (
-        <img src={staff.profileImage} alt="" />
+    <span
+      className={`crew-avatar ${large ? "large" : ""} ${
+        member.staffType === "External Crew" ? "is-external" : "is-freelancer"
+      }`}
+    >
+      {member.photoUrl ? (
+        <img src={member.photoUrl} alt={member.fullName} />
       ) : (
-        `${staff.firstName[0] ?? ""}${staff.lastName[0] ?? ""}`
+        initialsFromName(member.fullName)
       )}
     </span>
   );
 }
 
-function EmployeeAssignments({
-  availableFunctions,
-  assignments,
-  onToggleFunction,
-}: {
-  availableFunctions: StaffFunction[];
-  assignments: Record<string, StaffFunction[]>;
-  onToggleFunction: (employeeId: string, staffFunction: StaffFunction) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(
-    companyEmployees[0]?.employeeId ?? "",
-  );
-  const selected = companyEmployees.find(
-    (employee) => employee.employeeId === selectedId,
-  );
-  const filteredEmployees = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return companyEmployees.filter(
-      (employee) =>
-        !needle ||
-        `${employee.name} ${employee.email} ${employee.department} ${employee.role}`
-          .toLowerCase()
-          .includes(needle),
-    );
-  }, [query]);
-  const selectedAssignments = selected ? assignments[selected.employeeId] ?? [] : [];
-
-  return (
-    <div className="employee-assignment-layout">
-      <div className="panel employee-directory">
-        <div className="employee-directory-heading">
-          <div>
-            <h2>Company employees</h2>
-            <p>{companyEmployees.length} existing employee records</p>
-          </div>
-          <span>{filteredEmployees.length}</span>
-        </div>
-        <label className="inline-search employee-directory-search">
-          <Search size={14} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search employees..."
-            aria-label="Search company employees"
-          />
-        </label>
-        <div className="employee-directory-list">
-          {filteredEmployees.map((employee) => {
-            const employeeFunctions = assignments[employee.employeeId] ?? [];
-            return (
-              <button
-                key={employee.employeeId}
-                className={selected?.employeeId === employee.employeeId ? "selected" : ""}
-                onClick={() => setSelectedId(employee.employeeId)}
-              >
-                <span className="employee-directory-avatar">
-                  {employee.firstName.slice(0, 2).toUpperCase()}
-                </span>
-                <span>
-                  <strong>{employee.name}</strong>
-                  <small>{employee.role}</small>
-                  <em>{employee.department}</em>
-                </span>
-                <b>{employeeFunctions.length}</b>
-              </button>
-            );
-          })}
-          {!filteredEmployees.length && (
-            <div className="empty-state">
-              <Search size={24} />
-              <p>No employees match your search.</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {selected ? (
-        <div className="panel employee-assignment-panel">
-          <div className="employee-assignment-header">
-            <div className="staff-profile-identity">
-              <span className="staff-profile-avatar employee-assignment-avatar">
-                {selected.firstName.slice(0, 2).toUpperCase()}
-              </span>
-              <div>
-                <span className="eyebrow">{selected.employeeId}</span>
-                <h2>{selected.name}</h2>
-                <p>
-                  {selected.role} · {selected.department}
-                </p>
-              </div>
-            </div>
-            <UserCheck size={20} />
-          </div>
-          <div className="employee-assignment-body">
-            <div className="crew-detail-heading">
-              <div>
-                <strong>Assign functions</strong>
-                <p>Select the functions this employee can support.</p>
-              </div>
-              <span className="crew-status active">
-                {selectedAssignments.length} assigned
-              </span>
-            </div>
-            <div className="crew-function-options">
-              {availableFunctions.map((item) => (
-                <label className="crew-function-option" key={functionKey(item)}>
-                  <input
-                    type="checkbox"
-                    checked={selectedAssignments.some(
-                      (value) => functionKey(value) === functionKey(item),
-                    )}
-                    onChange={() =>
-                      onToggleFunction(selected.employeeId, item)
-                    }
-                  />
-                  <span>{item.role}</span>
-                  <small>{item.department}</small>
-                </label>
-              ))}
-            </div>
-            <div className="employee-assignment-note">
-              <Check size={14} />
-              <span>
-                Assignments update this existing employee record. No duplicate
-                staff profile will be created.
-              </span>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="panel staff-no-selection">
-          Select an employee to assign functions.
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StaffDialog({
-  staff,
-  availableFunctions,
-  onCreateFunction,
+function StaffFormModal({
+  member,
   onClose,
-  onSave,
+  onSubmit,
 }: {
-  staff?: StaffMember;
-  availableFunctions: StaffFunction[];
-  onCreateFunction: (staffFunction: StaffFunction) => void;
+  member?: CrewStaffMember;
   onClose: () => void;
-  onSave: (staff: StaffMember) => void;
+  onSubmit: (payload: SaveCrewStaffPayload) => Promise<{ ok: boolean; error?: string }>;
 }) {
-  const [form, setForm] = useState<CrewForm>(() => formFromStaff(staff));
+  const [form, setForm] = useState<CrewFormState>(() => formFromStaff(member));
+  const [newDocTitle, setNewDocTitle] = useState("");
+  const [newDocType, setNewDocType] = useState<CrewPortfolioDocument["docType"]>("Portfolio Link");
+  const [newDocUrl, setNewDocUrl] = useState("");
   const [error, setError] = useState("");
-  const [customFunction, setCustomFunction] = useState("");
-  const [customDepartment, setCustomDepartment] = useState("RESOURCES");
-  const update = <K extends keyof CrewForm>(key: K, value: CrewForm[K]) =>
-    setForm((current) => ({ ...current, [key]: value }));
+  const [saving, setSaving] = useState(false);
 
-  function handleImage(event: ChangeEvent<HTMLInputElement>) {
+  const update = <K extends keyof CrewFormState>(key: K, value: CrewFormState[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handlePhotoUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Photograph must be smaller than 2 MB.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string")
-        update("profileImage", reader.result);
+      if (typeof reader.result === "string") {
+        update("photoUrl", reader.result);
+      }
     };
     reader.readAsDataURL(file);
-  }
+  };
 
-  function toggleFunction(item: StaffFunction) {
-    setForm((current) => ({
-      ...current,
-      functions: current.functions.some(
-        (value) => functionKey(value) === functionKey(item),
-      )
-        ? current.functions.filter(
-            (value) => functionKey(value) !== functionKey(item),
-          )
-        : [...current.functions, item],
-    }));
-  }
-
-  function addCustomFunction() {
-    const role = customFunction.trim();
-    if (!role) return;
-    if (
-      availableFunctions.some(
-        (item) => item.role.toLowerCase() === role.toLowerCase(),
-      )
-    ) {
-      setError("This function already exists.");
+  const handlePortfolioFileUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      setError("Uploaded document must be smaller than 3 MB.");
       return;
     }
-    const item = { department: customDepartment, role };
-    onCreateFunction(item);
-    setForm((current) => ({
-      ...current,
-      functions: [...current.functions, item],
-    }));
-    setCustomFunction("");
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      const doc: CrewPortfolioDocument = {
+        id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: newDocTitle.trim() || file.name,
+        docType: newDocType === "Portfolio Link" ? "CV / Resume" : newDocType,
+        url: reader.result,
+        fileName: file.name,
+        uploadedAt: new Date().toISOString().slice(0, 10),
+      };
+      update("portfolioDocuments", [...form.portfolioDocuments, doc]);
+      setNewDocTitle("");
+    };
+    reader.readAsDataURL(file);
+    event.target.value = "";
+  };
+
+  const addPortfolioLink = () => {
+    if (!newDocTitle.trim() || !newDocUrl.trim()) {
+      setError("Provide both document title and URL before adding a link.");
+      return;
+    }
     setError("");
-  }
+    const doc: CrewPortfolioDocument = {
+      id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: newDocTitle.trim(),
+      docType: newDocType,
+      url: newDocUrl.trim(),
+      uploadedAt: new Date().toISOString().slice(0, 10),
+    };
+    update("portfolioDocuments", [...form.portfolioDocuments, doc]);
+    setNewDocTitle("");
+    setNewDocUrl("");
+  };
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (
-      !form.firstName.trim() ||
-      !form.lastName.trim() ||
-      !form.jobTitle.trim()
-    ) {
-      setError("First name, last name and job title are required.");
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (!form.fullName.trim() || !form.designation.trim()) {
+      setError("Full Name and Professional Designation are required.");
       return;
     }
-    if (!form.functions.length) {
-      setError("Select at least one function.");
+    setSaving(true);
+    const result = await onSubmit({
+      id: member?.id,
+      prefix: form.prefix,
+      fullName: form.fullName.trim(),
+      photoUrl: form.photoUrl,
+      staffType: form.staffType,
+      designation: form.designation.trim(),
+      mobile: form.mobile.trim(),
+      telephone: form.telephone.trim(),
+      email: form.email.trim(),
+      city: form.city.trim(),
+      country: form.country.trim() || "Afghanistan",
+      address: form.address.trim(),
+      experience: form.experience.trim(),
+      professionalBio: form.professionalBio.trim(),
+      skills: form.skillsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      supplierName: form.supplierName.trim(),
+      companyName: form.companyName.trim(),
+      managedBy: form.managedBy.trim() || "Head of Operations",
+      portfolioDocuments: form.portfolioDocuments,
+      availabilityStatus: form.availabilityStatus,
+      recordStatus: form.recordStatus,
+    });
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error || "Unable to save staff profile.");
       return;
     }
-    onSave(toStaffMember(form, staff));
-  }
+    onClose();
+  };
 
   return (
-    <div className="dialog-backdrop" role="presentation">
-      <div className="dialog crew-dialog">
-        <div className="dialog-head">
-          <div>
+    <div className="modal-backdrop crew-modal-backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="modal staff-modal crew-unified-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="staff-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div className="crew-modal-title-group">
             <span className="eyebrow">
-              {staff ? "EDIT CREW PROFILE" : "NEW CREW PROFILE"}
+              {member ? `EDIT PROFILE · ${member.staffCode}` : "NEW FREELANCER / EXTERNAL CREW"}
             </span>
-            <h2>
-              {staff
-                ? "Update staff member"
-                : "Add freelancer or external crew"}
+            <h2 id="staff-modal-title">
+              {member ? `Edit ${member.fullName}` : "Add Staff Profile"}
             </h2>
-            <p>
-              Keep production talent ready for project assignments and rate
-              cards.
-            </p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-button crew-modal-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
             <X size={18} />
           </button>
         </div>
-        <form className="crew-form" onSubmit={submit}>
-          <section className="crew-form-section">
-            <div className="crew-form-section-heading">
-              <UserRound size={15} />
-              <div>
-                <strong>Personal information</strong>
-                <small>Identify this crew member.</small>
+
+        <form onSubmit={handleSubmit} className="staff-modal-form">
+          <div className="crew-modal-body">
+            {error && <div className="crew-form-alert is-error">{error}</div>}
+
+            <div className="staff-upload-row">
+              <StaffAvatar
+                member={{
+                  fullName: form.fullName || "New Staff",
+                  photoUrl: form.photoUrl,
+                  staffType: form.staffType,
+                }}
+                large
+              />
+              <div className="crew-upload-meta">
+                <strong>
+                  {member ? `Staff ID: ${member.staffCode}` : "Staff ID: Auto-generated upon save"}
+                </strong>
+                <p>
+                  Unified Freelancer &amp; External Crew directory profile. Rates are negotiated
+                  separately per project.
+                </p>
+                <div className="crew-upload-actions">
+                  <label className="button button-secondary staff-upload-button">
+                    <Upload size={14} />
+                    <span>{form.photoUrl ? "Change Photograph" : "Upload Photograph"}</span>
+                    <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
+                  </label>
+                  {form.photoUrl && (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => update("photoUrl", "")}
+                    >
+                      Remove Photo
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-            <div className="crew-form-grid">
-              <label className="crew-image-field">
-                Profile image
-                <input type="file" accept="image/*" onChange={handleImage} />
-                <span>
-                  {form.profileImage ? (
-                    <img src={form.profileImage} alt="" />
-                  ) : (
-                    <Upload size={16} />
-                  )}
-                  <b>{form.profileImage ? "Change image" : "Upload image"}</b>
-                </span>
-              </label>
-              <div className="crew-form-grid crew-form-grid-nested">
+
+            <div className="crew-form-section">
+              <div className="crew-form-section-head">
+                <h3>Identity &amp; Classification</h3>
+                <span>Core directory record and engagement type</span>
+              </div>
+              <div className="staff-form-grid three">
                 <label>
-                  Prefix
-                  <select
-                    value={form.prefix}
-                    onChange={(event) => update("prefix", event.target.value)}
-                  >
+                  <span>Prefix</span>
+                  <select value={form.prefix} onChange={(e) => update("prefix", e.target.value)}>
                     <option>Mr.</option>
                     <option>Ms.</option>
+                    <option>Mrs.</option>
                     <option>Dr.</option>
                   </select>
                 </label>
-                <label>
-                  First name *
+                <label className="crew-col-span-2">
+                  <span>Full Name *</span>
                   <input
-                    value={form.firstName}
-                    onChange={(event) =>
-                      update("firstName", event.target.value)
+                    required
+                    value={form.fullName}
+                    onChange={(e) => update("fullName", e.target.value)}
+                    placeholder="e.g. Farid Ahmadi"
+                  />
+                </label>
+                <label>
+                  <span>Staff Type *</span>
+                  <select
+                    value={form.staffType}
+                    onChange={(e) => update("staffType", e.target.value as CrewStaffType)}
+                  >
+                    <option value="Freelancer">Freelancer</option>
+                    <option value="External Crew">External Crew</option>
+                  </select>
+                </label>
+                <label className="crew-col-span-2">
+                  <span>Professional Designation *</span>
+                  <input
+                    required
+                    value={form.designation}
+                    onChange={(e) => update("designation", e.target.value)}
+                    placeholder="e.g. Cameraman, Sound Recordist, Video Editor"
+                  />
+                </label>
+                <label>
+                  <span>Availability</span>
+                  <select
+                    value={form.availabilityStatus}
+                    onChange={(e) =>
+                      update("availabilityStatus", e.target.value as CrewAvailability)
                     }
+                  >
+                    <option value="Available">Available</option>
+                    <option value="Unavailable">Unavailable</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Profile Status</span>
+                  <select
+                    value={form.recordStatus}
+                    onChange={(e) => update("recordStatus", e.target.value as CrewRecordStatus)}
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div className="crew-form-section">
+              <div className="crew-form-section-head">
+                <h3>Contact &amp; Location</h3>
+                <span>Direct communication channels and base city</span>
+              </div>
+              <div className="staff-form-grid two">
+                <label>
+                  <span>Mobile</span>
+                  <input
+                    value={form.mobile}
+                    onChange={(e) => update("mobile", e.target.value)}
+                    placeholder="+93 70 000 0000"
                   />
                 </label>
                 <label>
-                  Last name *
+                  <span>Telephone</span>
                   <input
-                    value={form.lastName}
-                    onChange={(event) => update("lastName", event.target.value)}
+                    value={form.telephone}
+                    onChange={(e) => update("telephone", e.target.value)}
+                    placeholder="+93 20 000 0000"
                   />
                 </label>
                 <label>
-                  Job title *
+                  <span>Email</span>
                   <input
-                    value={form.jobTitle}
-                    onChange={(event) => update("jobTitle", event.target.value)}
-                    placeholder="e.g. Camera Operator"
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => update("email", e.target.value)}
+                    placeholder="name@domain.com"
+                  />
+                </label>
+                <label>
+                  <span>City</span>
+                  <input
+                    value={form.city}
+                    onChange={(e) => update("city", e.target.value)}
+                    placeholder="Kabul"
+                  />
+                </label>
+                <label>
+                  <span>Country</span>
+                  <input
+                    value={form.country}
+                    onChange={(e) => update("country", e.target.value)}
+                    placeholder="Afghanistan"
+                  />
+                </label>
+                <label>
+                  <span>Street / Address</span>
+                  <input
+                    value={form.address}
+                    onChange={(e) => update("address", e.target.value)}
+                    placeholder="District, street..."
                   />
                 </label>
               </div>
             </div>
-          </section>
 
-          <section className="crew-form-section">
-            <div className="crew-form-section-heading">
-              <Check size={15} />
-              <div>
-                <strong>Professional information</strong>
-                <small>Connect skills to existing Resources functions.</small>
+            <div className="crew-form-section">
+              <div className="crew-form-section-head">
+                <h3>Skills, Agency &amp; Experience</h3>
+                <span>Specialties, management line, and production background</span>
               </div>
-            </div>
-            <div className="crew-form-grid">
-              <label>
-                Staff type
-                <select
-                  value={form.staffType}
-                  onChange={(event) =>
-                    update("staffType", event.target.value as StaffType)
-                  }
-                >
-                  <option>Freelancer</option>
-                  <option>External Crew</option>
-                </select>
-              </label>
-              <label>
-                Experience <span className="crew-optional">Optional</span>
-                <input
-                  value={form.experience}
-                  onChange={(event) => update("experience", event.target.value)}
-                  placeholder="e.g. 8 years"
-                />
-              </label>
-            </div>
-            <div className="crew-field-label">
-              Functions{" "}
-              <span className="crew-optional">Select one or more</span>
-            </div>
-            <div className="crew-function-options">
-              {availableFunctions.map((item) => (
-                <label className="crew-function-option" key={functionKey(item)}>
+              <div className="staff-form-grid two">
+                <label>
+                  <span>Skills / Specialties (comma-separated)</span>
                   <input
-                    type="checkbox"
-                    checked={form.functions.some(
-                      (value) => functionKey(value) === functionKey(item),
-                    )}
-                    onChange={() => toggleFunction(item)}
+                    value={form.skillsText}
+                    onChange={(e) => update("skillsText", e.target.value)}
+                    placeholder="Documentary Camera, Sony FX6, Live OB"
                   />
-                  <span>{item.role}</span>
-                  <small>{item.department}</small>
                 </label>
-              ))}
-            </div>
-            <div className="crew-custom-function">
-              <select
-                value={customDepartment}
-                onChange={(event) => setCustomDepartment(event.target.value)}
-                aria-label="Custom function department"
-              >
-                <option>RESOURCES</option>
-                <option>ENG</option>
-                <option>PROD</option>
-              </select>
-              <input
-                value={customFunction}
-                onChange={(event) => setCustomFunction(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    addCustomFunction();
-                  }
-                }}
-                placeholder="Create custom function"
-                aria-label="Custom function name"
-              />
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={addCustomFunction}
-              >
-                <Plus size={13} /> Add function
-              </button>
-            </div>
-            <label>
-              Expertise / skills{" "}
-              <span className="crew-optional">Comma-separated tags</span>
-              <input
-                value={form.expertise}
-                onChange={(event) => update("expertise", event.target.value)}
-                placeholder="Documentary, live broadcast, editing"
-              />
-            </label>
-          </section>
+                <label>
+                  <span>Company / Crew Agency (if applicable)</span>
+                  <input
+                    value={form.companyName}
+                    onChange={(e) => update("companyName", e.target.value)}
+                    placeholder="Self-Employed or Crew Agency"
+                  />
+                </label>
+                <label>
+                  <span>Supplier / Crew Pool</span>
+                  <input
+                    value={form.supplierName}
+                    onChange={(e) => update("supplierName", e.target.value)}
+                    placeholder="Optional external supplier reference"
+                  />
+                </label>
+                <label>
+                  <span>Managed By</span>
+                  <input
+                    value={form.managedBy}
+                    onChange={(e) => update("managedBy", e.target.value)}
+                    placeholder="Head of Operations"
+                  />
+                </label>
+              </div>
 
-          <section className="crew-form-section">
-            <div className="crew-form-section-heading">
-              <Phone size={15} />
-              <div>
-                <strong>Contact information</strong>
-                <small>How operations can reach this crew member.</small>
+              <div className="staff-form-grid two">
+                <label>
+                  <span>Experience Summary</span>
+                  <textarea
+                    rows={3}
+                    value={form.experience}
+                    onChange={(e) => update("experience", e.target.value)}
+                    placeholder="Years of experience, camera/audio workflows, regional shoots..."
+                  />
+                </label>
+                <label>
+                  <span>Professional Details &amp; Notes</span>
+                  <textarea
+                    rows={3}
+                    value={form.professionalBio}
+                    onChange={(e) => update("professionalBio", e.target.value)}
+                    placeholder="Equipment familiarity, languages, certifications, field notes..."
+                  />
+                </label>
               </div>
             </div>
-            <div className="crew-form-grid">
-              <label>
-                Mobile
-                <input
-                  value={form.mobile}
-                  onChange={(event) => update("mobile", event.target.value)}
-                />
-              </label>
-              <label>
-                Telephone
-                <input
-                  value={form.telephone}
-                  onChange={(event) => update("telephone", event.target.value)}
-                />
-              </label>
-              <label>
-                Email
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={(event) => update("email", event.target.value)}
-                />
-              </label>
-              <label>
-                City
-                <input
-                  value={form.city}
-                  onChange={(event) => update("city", event.target.value)}
-                />
-              </label>
-              <label>
-                Country
-                <input
-                  value={form.country}
-                  onChange={(event) => update("country", event.target.value)}
-                />
-              </label>
-            </div>
-          </section>
 
-          <section className="crew-form-section">
-            <div className="crew-form-section-heading">
-              <MapPin size={15} />
-              <div>
-                <strong>Management information</strong>
-                <small>Availability and ownership for planning.</small>
+            <div className="crew-portfolio-editor">
+              <div className="crew-detail-heading">
+                <strong>Portfolio &amp; Documents ({form.portfolioDocuments.length})</strong>
+                <span>Attach showreels, CVs, ID copies, or contracts</span>
               </div>
-            </div>
-            <div className="crew-form-grid">
-              <label>
-                Managed by
+              <div className="crew-portfolio-add-row">
                 <input
-                  value={form.managedBy}
-                  onChange={(event) => update("managedBy", event.target.value)}
+                  value={newDocTitle}
+                  onChange={(e) => setNewDocTitle(e.target.value)}
+                  placeholder="Document / Portfolio title (e.g. 2026 Showreel or CV)"
                 />
-              </label>
-              <label>
-                Company
-                <input
-                  value={form.company}
-                  onChange={(event) => update("company", event.target.value)}
-                  placeholder="No company"
-                />
-              </label>
-              <label>
-                Supplier <span className="crew-optional">Optional</span>
-                <input
-                  value={form.supplier}
-                  onChange={(event) => update("supplier", event.target.value)}
-                  placeholder="No supplier"
-                />
-              </label>
-              <label>
-                Availability status
                 <select
-                  value={form.availabilityStatus}
-                  onChange={(event) =>
-                    update(
-                      "availabilityStatus",
-                      event.target.value as Availability,
-                    )
+                  value={newDocType}
+                  onChange={(e) =>
+                    setNewDocType(e.target.value as CrewPortfolioDocument["docType"])
                   }
                 >
-                  <option>Available</option>
-                  <option>Unavailable</option>
+                  <option value="Portfolio Link">Portfolio Link</option>
+                  <option value="CV / Resume">CV / Resume</option>
+                  <option value="ID / Passport">ID / Passport</option>
+                  <option value="Contract">Contract</option>
+                  <option value="Certificate">Certificate</option>
+                  <option value="Other">Other</option>
                 </select>
-              </label>
-              <label>
-                Record status
-                <select
-                  value={form.recordStatus}
-                  onChange={(event) =>
-                    update("recordStatus", event.target.value as RecordStatus)
-                  }
-                >
-                  <option>Active</option>
-                  <option>Inactive</option>
-                </select>
-              </label>
+                <input
+                  value={newDocUrl}
+                  onChange={(e) => setNewDocUrl(e.target.value)}
+                  placeholder="https://... or upload file"
+                />
+                <div className="crew-portfolio-btn-group">
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={addPortfolioLink}
+                  >
+                    <Plus size={14} /> Add Link
+                  </button>
+                  <label className="button button-secondary staff-upload-button">
+                    <Upload size={14} />
+                    <span>Upload File</span>
+                    <input type="file" hidden onChange={handlePortfolioFileUpload} />
+                  </label>
+                </div>
+              </div>
+              {form.portfolioDocuments.length > 0 && (
+                <div className="crew-portfolio-chips">
+                  {form.portfolioDocuments.map((doc) => (
+                    <div key={doc.id} className="crew-portfolio-chip">
+                      <FileText size={14} />
+                      <span>
+                        <strong>{doc.title}</strong>
+                        <small>{doc.docType}</small>
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() =>
+                          update(
+                            "portfolioDocuments",
+                            form.portfolioDocuments.filter((d) => d.id !== doc.id),
+                          )
+                        }
+                        aria-label="Remove document"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          </section>
-          {error && <p className="field-error">{error}</p>}
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={onClose}
-            >
+          </div>
+
+          <div className="modal-actions">
+            <button type="button" className="button button-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="button button-primary">
-              {staff ? "Save changes" : "Add staff member"}
+            <button type="submit" className="button button-primary" disabled={saving}>
+              {saving ? "Saving..." : member ? "Save Changes" : "Save Staff Profile"}
             </button>
           </div>
         </form>
@@ -722,199 +575,161 @@ function StaffDialog({
   );
 }
 
-export function StaffManagementPage({ embedded = false }: { embedded?: boolean } = {}) {
-  const [items, setItems] = useState<StaffMember[]>(() =>
-    staffSeed.map(normalizeStaff),
-  );
-  const [availableFunctions, setAvailableFunctions] =
-    useState<StaffFunction[]>(functionOptions);
+export function StaffManagementPage({ embedded = false }: { embedded?: boolean }) {
+  const {
+    staff,
+    allocations,
+    payments,
+    canManageStaff,
+    saveStaff,
+    deleteStaff,
+    getStaffFinancialSummary,
+  } = useCrewWorkspace();
+
   const [query, setQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<StaffType | "All">("All");
-  const [availabilityFilter, setAvailabilityFilter] = useState<
-    Availability | "All"
-  >("All");
-  const [functionFilter, setFunctionFilter] = useState("All");
-  const [selectedId, setSelectedId] = useState(staffSeed[0]?.id ?? "");
-  const [dialog, setDialog] = useState<"new" | StaffMember | null>(null);
-  const [notice, setNotice] = useState("");
-  const [staffView, setStaffView] = useState<"Crew" | "Employees">("Crew");
-  const [employeeAssignments, setEmployeeAssignments] = useState<
-    Record<string, StaffFunction[]>
-  >({});
+  const [typeFilter, setTypeFilter] = useState<CrewStaffType | "All">("All");
+  const [availabilityFilter, setAvailabilityFilter] = useState<CrewAvailability | "All">("All");
+  const [statusFilter, setStatusFilter] = useState<CrewRecordStatus | "All">("All");
+  const [selectedId, setSelectedId] = useState<string>(staff[0]?.id ?? "");
+  const [dialog, setDialog] = useState<CrewStaffMember | "new" | null>(null);
+  const [notice, setNotice] = useState<string>("");
 
-  const selected = items.find((item) => item.id === selectedId) ?? null;
-  const functionRoles = availableFunctions.map((item) => item.role);
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return items.filter((item) => {
-      const currentFunctions = functionsFor(item);
-      const matchesQuery =
-        !needle ||
-        `${item.firstName} ${item.lastName} ${item.jobTitle} ${item.email} ${currentFunctions.map((value) => value.role).join(" ")}`
+    const q = query.trim().toLowerCase();
+    return staff.filter((member) => {
+      const matchQuery =
+        !q ||
+        `${member.staffCode} ${member.fullName} ${member.designation} ${member.skills.join(" ")} ${member.city} ${member.supplierName}`
           .toLowerCase()
-          .includes(needle);
-      const matchesType = typeFilter === "All" || item.staffType === typeFilter;
-      const matchesAvailability =
-        availabilityFilter === "All" ||
-        item.availabilityStatus === availabilityFilter;
-      const matchesFunction =
-        functionFilter === "All" ||
-        currentFunctions.some((value) => value.role === functionFilter);
-      return (
-        matchesQuery && matchesType && matchesAvailability && matchesFunction
-      );
+          .includes(q);
+      const matchType = typeFilter === "All" || member.staffType === typeFilter;
+      const matchAvail =
+        availabilityFilter === "All" || member.availabilityStatus === availabilityFilter;
+      const matchStatus = statusFilter === "All" || member.recordStatus === statusFilter;
+      return matchQuery && matchType && matchAvail && matchStatus;
     });
-  }, [availabilityFilter, functionFilter, items, query, typeFilter]);
+  }, [availabilityFilter, query, staff, statusFilter, typeFilter]);
 
-  function saveStaff(staff: StaffMember) {
-    setItems((current) =>
-      current.some((item) => item.id === staff.id)
-        ? current.map((item) =>
-            item.id === staff.id ? normalizeStaff(staff) : item,
-          )
-        : [normalizeStaff(staff), ...current],
-    );
-    setSelectedId(staff.id);
-    setDialog(null);
-    setNotice("Staff profile saved.");
-  }
+  const selected = useMemo(
+    () =>
+      filtered.find((item) => item.id === selectedId) ??
+      staff.find((item) => item.id === selectedId) ??
+      filtered[0] ??
+      null,
+    [filtered, selectedId, staff],
+  );
 
-  function removeStaff(staff: StaffMember) {
-    if (
-      !window.confirm(`Delete ${staff.firstName} ${staff.lastName}'s profile?`)
-    )
+  const selectedSummary = useMemo(
+    () => (selected ? getStaffFinancialSummary(selected.id) : null),
+    [getStaffFinancialSummary, selected],
+  );
+
+  const selectedAllocations = useMemo(
+    () =>
+      selected
+        ? allocations.filter((a) => a.staffId === selected.id)
+        : [],
+    [allocations, selected],
+  );
+
+  const selectedPayments = useMemo(
+    () => (selected ? payments.filter((p) => p.staffId === selected.id) : []),
+    [payments, selected],
+  );
+
+  const stats = useMemo(() => {
+    const freelancers = staff.filter((s) => s.staffType === "Freelancer").length;
+    const externalCrew = staff.filter((s) => s.staffType === "External Crew").length;
+    const availableNow = staff.filter(
+      (s) => s.recordStatus === "Active" && s.availabilityStatus === "Available",
+    ).length;
+    const activeAssignments = allocations.filter(
+      (a) => a.allocationStatus === "Assigned" || a.allocationStatus === "In Progress",
+    ).length;
+    return { freelancers, externalCrew, availableNow, activeAssignments };
+  }, [allocations, staff]);
+
+  const handleDelete = async (member: CrewStaffMember) => {
+    const res = await deleteStaff(member.id);
+    if (!res.ok) {
+      setNotice(res.error);
       return;
-    const remaining = items.filter((item) => item.id !== staff.id);
-    setItems(remaining);
-    setSelectedId(remaining[0]?.id ?? "");
-    setNotice("Staff profile deleted.");
-  }
+    }
+    setNotice(`Deleted ${member.fullName} (${member.staffCode}).`);
+  };
 
   return (
-    <section className="page-section staff-page crew-page">
+    <section className="page-section crew-page">
       {embedded ? (
         <div className="resource-subview-bar">
           <div>
-            <h2>{staffView === "Crew" ? "Freelancer & external crew" : "Employees"}</h2>
+            <h2>Freelancers & External Crew</h2>
             <p>
-              {staffView === "Crew"
-                ? "Manage production talent, availability and function assignments for CMCS projects."
-                : "View company employees and assign them to relevant production functions."}
+              Unified external crew directory with free-text designations, portfolio records, live project history, and Finance-calculated balances.
             </p>
           </div>
-          {staffView === "Crew" && (
+          {canManageStaff && (
             <button
               type="button"
               className="button button-primary"
               onClick={() => setDialog("new")}
             >
-              <Plus size={16} />
-              Add staff
+              <Plus size={16} /> Add Freelancer / Crew
             </button>
           )}
         </div>
       ) : (
         <PageHeader
           eyebrow="RESOURCES / STAFF"
-          title={staffView === "Crew" ? "Freelancer & external crew" : "Employees"}
-          copy={
-            staffView === "Crew"
-              ? "Manage production talent, availability and function assignments for CMCS projects."
-              : "View company employees and assign them to relevant production functions."
-          }
-          action={staffView === "Crew" ? "Add staff" : undefined}
-          onAction={staffView === "Crew" ? () => setDialog("new") : undefined}
+          title="Freelancers & External Crew"
+          copy="Unified external crew directory with free-text designations, portfolio records, live project history, and Finance-calculated balances."
+          action={canManageStaff ? "Add Freelancer / Crew" : undefined}
+          onAction={() => setDialog("new")}
         />
       )}
-      <div className="staff-view-tabs" role="tablist" aria-label="Staff views">
-        {(["Crew", "Employees"] as const).map((view) => (
-          <button
-            key={view}
-            role="tab"
-            aria-selected={staffView === view}
-            className={staffView === view ? "selected" : ""}
-            onClick={() => setStaffView(view)}
-          >
-            {view}
-            {view === "Employees" && <small>{companyEmployees.length}</small>}
-          </button>
-        ))}
-      </div>
-      {staffView === "Employees" && (
-        <EmployeeAssignments
-          availableFunctions={availableFunctions}
-          assignments={employeeAssignments}
-          onToggleFunction={(employeeId, staffFunction) =>
-            setEmployeeAssignments((current) => {
-              const assigned = current[employeeId] ?? [];
-              const exists = assigned.some(
-                (item) => functionKey(item) === functionKey(staffFunction),
-              );
-              return {
-                ...current,
-                [employeeId]: exists
-                  ? assigned.filter(
-                      (item) => functionKey(item) !== functionKey(staffFunction),
-                    )
-                  : [...assigned, staffFunction],
-              };
-            })
-          }
-        />
-      )}
-      {staffView === "Crew" && (
-        <>
+
       <div className="eqp-kpi-grid">
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
-            <span className="eqp-kpi-label">Total Crew Profiles</span>
+            <span className="eqp-kpi-label">Unified Staff Roster</span>
             <span className="eqp-kpi-icon eqp-icon-blue">
-              <Users size={18} />
+              <Users size={15} />
             </span>
           </div>
-          <div className="eqp-kpi-value">{items.length}</div>
+          <div className="eqp-kpi-value">{staff.length}</div>
           <div className="eqp-kpi-sub">
-            {items.filter((item) => item.staffType === "External Crew").length} external crew ·{" "}
-            {availableFunctions.length} functions
+            {stats.freelancers} Freelancers · {stats.externalCrew} External Crew
           </div>
         </div>
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
-            <span className="eqp-kpi-label">Freelancers</span>
-            <span className="eqp-kpi-icon eqp-icon-blue">
-              <Briefcase size={18} />
-            </span>
-          </div>
-          <div className="eqp-kpi-value">
-            {items.filter((item) => item.staffType === "Freelancer").length}
-          </div>
-          <div className="eqp-kpi-sub">Independent production specialists</div>
-        </div>
-        <div className="panel eqp-kpi-card">
-          <div className="eqp-kpi-head">
-            <span className="eqp-kpi-label">Available Now</span>
+            <span className="eqp-kpi-label">Available & Active</span>
             <span className="eqp-kpi-icon eqp-icon-green">
-              <CheckCircle2 size={18} />
+              <CheckCircle2 size={15} />
             </span>
           </div>
-          <div className="eqp-kpi-value">
-            {items.filter((item) => item.availabilityStatus === "Available").length}
-          </div>
-          <div className="eqp-kpi-sub">
-            {items.filter((item) => item.availabilityStatus !== "Available").length} currently unavailable
-          </div>
+          <div className="eqp-kpi-value">{stats.availableNow}</div>
+          <div className="eqp-kpi-sub">Ready for project crew allocation</div>
         </div>
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
-            <span className="eqp-kpi-label">Active Records</span>
-            <span className="eqp-kpi-icon eqp-icon-slate">
-              <UserCheck size={18} />
+            <span className="eqp-kpi-label">Active Project Assignments</span>
+            <span className="eqp-kpi-icon eqp-icon-blue">
+              <FolderKanban size={15} />
             </span>
           </div>
-          <div className="eqp-kpi-value">
-            {items.filter((item) => item.recordStatus === "Active").length}
+          <div className="eqp-kpi-value">{stats.activeAssignments}</div>
+          <div className="eqp-kpi-sub">Currently deployed across CMCS projects</div>
+        </div>
+        <div className="panel eqp-kpi-card">
+          <div className="eqp-kpi-head">
+            <span className="eqp-kpi-label">External Crew Pool</span>
+            <span className="eqp-kpi-icon eqp-icon-slate">
+              <Briefcase size={15} />
+            </span>
           </div>
-          <div className="eqp-kpi-sub">Cleared for project assignment</div>
+          <div className="eqp-kpi-value">{stats.externalCrew}</div>
+          <div className="eqp-kpi-sub">Contracted broadcast & field specialists</div>
         </div>
       </div>
 
@@ -923,92 +738,95 @@ export function StaffManagementPage({ embedded = false }: { embedded?: boolean }
           <Search size={14} />
           <input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name, title or skill..."
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search Staff ID, name, designation, city or skill..."
           />
         </label>
         <select
-          value={functionFilter}
-          onChange={(event) => setFunctionFilter(event.target.value)}
-          aria-label="Filter by function"
-        >
-          <option value="All">All functions</option>
-          {functionRoles.map((role) => (
-            <option key={role}>{role}</option>
-          ))}
-        </select>
-        <select
           value={typeFilter}
-          onChange={(event) =>
-            setTypeFilter(event.target.value as StaffType | "All")
-          }
+          onChange={(e) => setTypeFilter(e.target.value as CrewStaffType | "All")}
           aria-label="Filter by staff type"
         >
-          <option value="All">All staff types</option>
-          <option>Freelancer</option>
-          <option>External Crew</option>
+          <option value="All">All Staff Types</option>
+          <option value="Freelancer">Freelancer</option>
+          <option value="External Crew">External Crew</option>
         </select>
         <select
           value={availabilityFilter}
-          onChange={(event) =>
-            setAvailabilityFilter(event.target.value as Availability | "All")
-          }
+          onChange={(e) => setAvailabilityFilter(e.target.value as CrewAvailability | "All")}
           aria-label="Filter by availability"
         >
-          <option value="All">All availability</option>
-          <option>Available</option>
-          <option>Unavailable</option>
+          <option value="All">All Availability</option>
+          <option value="Available">Available</option>
+          <option value="Unavailable">Unavailable</option>
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as CrewRecordStatus | "All")}
+          aria-label="Filter by status"
+        >
+          <option value="All">All Statuses</option>
+          <option value="Active">Active</option>
+          <option value="Inactive">Inactive</option>
         </select>
       </div>
+
+      {notice && (
+        <div className="crew-inline-notice">
+          <span>{notice}</span>
+          <button type="button" className="icon-button" onClick={() => setNotice("")} aria-label="Dismiss">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <div className="crew-layout">
         <div className="panel crew-directory">
           <div className="crew-directory-heading">
             <div>
-              <h2>Staff directory</h2>
+              <h2>Staff Directory</h2>
               <p>
-                {filtered.length} of {items.length} profiles
+                Showing {filtered.length} of {staff.length} profiles
               </p>
             </div>
-            <span>
-              {functionFilter === "All" ? "All functions" : functionFilter}
-            </span>
+            <span>{typeFilter === "All" ? "Unified Roster" : typeFilter}</span>
           </div>
           <div className="crew-directory-list">
-            {filtered.map((staff) => (
+            {filtered.map((member) => (
               <button
-                key={staff.id}
-                className={selected?.id === staff.id ? "selected" : ""}
-                onClick={() => setSelectedId(staff.id)}
+                type="button"
+                key={member.id}
+                className={selected?.id === member.id ? "selected" : ""}
+                onClick={() => setSelectedId(member.id)}
               >
-                <Avatar staff={staff} />
+                <StaffAvatar member={member} />
                 <span>
                   <strong>
-                    {staff.prefix} {staff.firstName} {staff.lastName}
+                    {member.prefix} {member.fullName}
                   </strong>
-                  <small>{staff.jobTitle}</small>
+                  <small>{member.designation}</small>
                   <em>
-                    {staff.staffType} ·{" "}
-                    {functionsFor(staff)
-                      .map((item) => item.role)
-                      .join(", ")}
+                    {member.staffCode} · {member.staffType}
+                    {member.city ? ` · ${member.city}` : ""}
                   </em>
                 </span>
                 <b
                   className={
-                    staff.availabilityStatus === "Available"
-                      ? "crew-available"
-                      : "crew-unavailable"
+                    member.recordStatus !== "Active"
+                      ? "crew-inactive"
+                      : member.availabilityStatus === "Available"
+                        ? "crew-available"
+                        : "crew-unavailable"
                   }
                 >
-                  {staff.availabilityStatus}
+                  {member.recordStatus !== "Active" ? "Inactive" : member.availabilityStatus}
                 </b>
               </button>
             ))}
-            {!filtered.length && (
+            {filtered.length === 0 && (
               <div className="empty-state">
                 <Search size={24} />
-                <p>No matching crew profiles.</p>
+                <p>No matching Freelancers or External Crew profiles.</p>
               </div>
             )}
           </div>
@@ -1018,77 +836,158 @@ export function StaffManagementPage({ embedded = false }: { embedded?: boolean }
           <div className="panel crew-profile">
             <div className="crew-profile-header">
               <div className="staff-profile-identity">
-                <Avatar staff={selected} large />
+                <StaffAvatar member={selected} large />
                 <div>
                   <span className="eyebrow">
-                    {selected.id} · {selected.staffType}
+                    {selected.staffCode} · {selected.staffType}
                   </span>
                   <h2>
-                    {selected.prefix} {selected.firstName} {selected.lastName}
+                    {selected.prefix} {selected.fullName}
                   </h2>
-                  <p>{selected.jobTitle}</p>
+                  <p>{selected.designation}</p>
                   <div className="staff-tags">
-                    {functionsFor(selected).map((item) => (
-                      <span key={functionKey(item)}>{item.role}</span>
-                    ))}
-                    {selected.expertise.map((tag) => (
-                      <span key={tag}>{tag}</span>
+                    <span className={selected.staffType === "External Crew" ? "tag-crew" : "tag-free"}>
+                      {selected.staffType}
+                    </span>
+                    {selected.skills.map((skill) => (
+                      <span key={skill}>{skill}</span>
                     ))}
                   </div>
                 </div>
               </div>
               <div className="staff-profile-actions">
-                <button
-                  className="button button-secondary"
-                  onClick={() => setDialog(selected)}
+                <span
+                  className={`crew-status ${
+                    selected.availabilityStatus === "Available" ? "active" : "inactive"
+                  }`}
                 >
-                  <Edit3 size={14} /> Edit
-                </button>
-                <button
-                  className="icon-button danger-text"
-                  onClick={() => removeStaff(selected)}
-                  aria-label="Delete staff"
+                  {selected.availabilityStatus}
+                </span>
+                <span
+                  className={`crew-status ${
+                    selected.recordStatus === "Active" ? "active" : "inactive"
+                  }`}
                 >
-                  <Trash2 size={16} />
-                </button>
+                  {selected.recordStatus}
+                </span>
+                {canManageStaff && (
+                  <>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => setDialog(selected)}
+                    >
+                      <Edit3 size={14} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button danger-text"
+                      onClick={() => handleDelete(selected)}
+                      aria-label="Delete staff"
+                      title="Delete unused profile"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
+
             <div className="crew-profile-body">
               <section className="crew-detail-section">
                 <div className="crew-detail-heading">
-                  <strong>Professional information</strong>
-                  <span
-                    className={`crew-status ${selected.recordStatus === "Active" ? "active" : "inactive"}`}
-                  >
-                    {selected.recordStatus}
+                  <strong>
+                    <CreditCard size={13} /> Financial Summary (Calculated from Finance Transactions)
+                  </strong>
+                  <span>
+                    {selectedSummary?.totalAllocations ?? 0} Assignments ·{" "}
+                    {selectedSummary?.paymentRecordsCount ?? 0} Invoices / Vouchers
                   </span>
+                </div>
+                {selectedSummary && selectedSummary.totalsByCurrency.length > 0 ? (
+                  <div className="crew-finance-summary-grid">
+                    {selectedSummary.totalsByCurrency.map((row) => (
+                      <div key={row.currency} className="crew-finance-currency-card">
+                        <div className="crew-finance-currency-title">{row.currency} Ledger</div>
+                        <div className="crew-finance-metrics">
+                          <div>
+                            <small>Agreed Project Fees</small>
+                            <strong>{formatCrewMoney(row.agreedFeeTotal, row.currency)}</strong>
+                          </div>
+                          <div>
+                            <small>Approved Payables</small>
+                            <strong>{formatCrewMoney(row.approvedTotal, row.currency)}</strong>
+                          </div>
+                          <div>
+                            <small>Paid to Date</small>
+                            <strong className="is-paid">
+                              {formatCrewMoney(row.paidTotal, row.currency)}
+                            </strong>
+                          </div>
+                          <div>
+                            <small>Outstanding Balance</small>
+                            <strong className={row.outstandingTotal > 0 ? "is-due" : ""}>
+                              {formatCrewMoney(row.outstandingTotal, row.currency)}
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="crew-muted-note">
+                    No project allocations or Finance payment transactions recorded yet. Project-specific fees are set per project allocation.
+                  </p>
+                )}
+              </section>
+
+              <section className="crew-detail-section">
+                <div className="crew-detail-heading">
+                  <strong>Professional Details & Experience</strong>
                 </div>
                 <div className="crew-detail-grid">
                   <div>
-                    <small>Functions</small>
-                    <strong>
-                      {functionsFor(selected)
-                        .map((item) => item.role)
-                        .join(", ")}
-                    </strong>
+                    <small>Professional Designation</small>
+                    <strong>{selected.designation}</strong>
                   </div>
                   <div>
-                    <small>Experience</small>
-                    <strong>{selected.experience || "Not specified"}</strong>
+                    <small>Staff Type</small>
+                    <strong>{selected.staffType}</strong>
                   </div>
                   <div>
-                    <small>Availability</small>
-                    <strong>{selected.availabilityStatus}</strong>
+                    <small>Company / Agency</small>
+                    <strong>{selected.companyName || "Independent"}</strong>
                   </div>
                   <div>
-                    <small>Supplier</small>
-                    <strong>{selected.supplier || "No supplier"}</strong>
+                    <small>Supplier / Crew Pool</small>
+                    <strong>{selected.supplierName || "Direct Engagement"}</strong>
+                  </div>
+                  <div>
+                    <small>Managed By</small>
+                    <strong>{selected.managedBy}</strong>
+                  </div>
+                  <div>
+                    <small>Profile Created</small>
+                    <strong>{selected.createdAt}</strong>
                   </div>
                 </div>
+                {selected.experience && (
+                  <div className="crew-text-block">
+                    <small>Experience</small>
+                    <p>{selected.experience}</p>
+                  </div>
+                )}
+                {selected.professionalBio && (
+                  <div className="crew-text-block">
+                    <small>Professional Notes</small>
+                    <p>{selected.professionalBio}</p>
+                  </div>
+                )}
               </section>
+
               <section className="crew-detail-section">
                 <div className="crew-detail-heading">
-                  <strong>Contact information</strong>
+                  <strong>Contact & Location</strong>
                 </div>
                 <div className="crew-detail-grid">
                   <div>
@@ -1114,61 +1013,156 @@ export function StaffManagementPage({ embedded = false }: { embedded?: boolean }
                       <MapPin size={11} /> Location
                     </small>
                     <strong>
-                      {[selected.address.city, selected.address.country]
-                        .filter(Boolean)
-                        .join(", ") || "Not provided"}
+                      {[selected.city, selected.country].filter(Boolean).join(", ") || "Not provided"}
                     </strong>
                   </div>
                 </div>
+                {selected.address && (
+                  <div className="crew-text-block">
+                    <small>Address</small>
+                    <p>{selected.address}</p>
+                  </div>
+                )}
               </section>
+
               <section className="crew-detail-section">
                 <div className="crew-detail-heading">
-                  <strong>Management information</strong>
+                  <strong>Portfolio & Documents ({selected.portfolioDocuments.length})</strong>
                 </div>
-                <div className="crew-detail-grid">
-                  <div>
-                    <small>Managed by</small>
-                    <strong>{selected.managedBy}</strong>
+                {selected.portfolioDocuments.length > 0 ? (
+                  <div className="crew-docs-list">
+                    {selected.portfolioDocuments.map((doc) => {
+                      const isHttp = /^https?:\/\//i.test(doc.url);
+                      const isData = doc.url.startsWith("data:");
+                      return (
+                        <div key={doc.id} className="crew-doc-row">
+                          <div>
+                            <FileText size={15} />
+                            <div>
+                              <strong>{doc.title}</strong>
+                              <small>
+                                {doc.docType} · Uploaded {doc.uploadedAt}
+                              </small>
+                            </div>
+                          </div>
+                          {(isHttp || isData) ? (
+                            <a
+                              href={doc.url}
+                              target={isHttp ? "_blank" : undefined}
+                              rel={isHttp ? "noopener noreferrer" : undefined}
+                              download={isData ? doc.fileName || doc.title : undefined}
+                              className="button button-secondary crew-doc-link"
+                            >
+                              <ExternalLink size={13} /> {isHttp ? "Open" : "Download"}
+                            </a>
+                          ) : (
+                            <span className="crew-doc-ref">{doc.fileName || doc.url}</span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div>
-                    <small>Company</small>
-                    <strong>
-                      {selected.companies[0]?.company || "No company"}
-                    </strong>
-                  </div>
-                  <div>
-                    <small>Record ID</small>
-                    <strong>{selected.id}</strong>
-                  </div>
+                ) : (
+                  <p className="crew-muted-note">No portfolio links or documents uploaded yet.</p>
+                )}
+              </section>
+
+              <section className="crew-detail-section">
+                <div className="crew-detail-heading">
+                  <strong>
+                    <CalendarDays size={13} /> Project History & Crew Allocations ({selectedAllocations.length})
+                  </strong>
                 </div>
+                {selectedAllocations.length > 0 ? (
+                  <div className="crew-history-table-wrap">
+                    <table className="crew-history-table">
+                      <thead>
+                        <tr>
+                          <th>Code</th>
+                          <th>Project</th>
+                          <th>Responsibility</th>
+                          <th>Dates</th>
+                          <th>Model & Rate</th>
+                          <th>Agreed Fee</th>
+                          <th>Allocation</th>
+                          <th>Finance</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedAllocations.map((alloc) => {
+                          const linkedPay = selectedPayments.filter(
+                            (p) =>
+                              p.allocationId === alloc.id &&
+                              p.approvalStatus !== "Rejected" &&
+                              p.verificationStatus !== "Rejected",
+                          );
+                          const paidSummary =
+                            linkedPay.length === 0
+                              ? "Not Billed"
+                              : linkedPay.every((p) => p.paymentStatus === "Paid")
+                                ? "Paid"
+                                : linkedPay.some((p) => p.paidAmount > 0)
+                                  ? "Partially Paid"
+                                  : linkedPay.some((p) => p.approvalStatus === "Approved")
+                                    ? "Approved (Unpaid)"
+                                    : "In Review";
+                          return (
+                            <tr key={alloc.id}>
+                              <td className="mono-cell">{alloc.allocationCode}</td>
+                              <td>
+                                <strong>{alloc.projectName}</strong>
+                                <small>{alloc.projectId}</small>
+                              </td>
+                              <td>{alloc.responsibility}</td>
+                              <td className="mono-cell">
+                                {alloc.startDate} → {alloc.endDate}
+                              </td>
+                              <td>
+                                {alloc.paymentModel}
+                                <small>
+                                  {alloc.units} × {formatCrewMoney(alloc.agreedRate, alloc.currency)}
+                                </small>
+                              </td>
+                              <td className="mono-cell">
+                                <strong>{formatCrewMoney(alloc.estimatedTotalFee, alloc.currency)}</strong>
+                              </td>
+                              <td>
+                                <span
+                                  className={`crew-pill is-${alloc.allocationStatus.toLowerCase().replace(/\s+/g, "-")}`}
+                                >
+                                  {alloc.allocationStatus}
+                                </span>
+                              </td>
+                              <td>
+                                <span className="crew-finance-tag">{paidSummary}</span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="crew-muted-note">
+                    No project allocations yet. Operations can assign this profile inside Production → Projects → Crew Allocation.
+                  </p>
+                )}
               </section>
             </div>
           </div>
         ) : (
           <div className="panel staff-no-selection">
-            Select a staff member to view their profile.
+            Select a Freelancer or External Crew member to view their profile, project history, and financial ledger.
           </div>
         )}
       </div>
 
-      {notice && (
-        <button className="staff-notice" onClick={() => setNotice("")}>
-          {notice}
-          <X size={13} />
-        </button>
-      )}
       {dialog && (
-        <StaffDialog
-          staff={dialog === "new" ? undefined : dialog}
-          availableFunctions={availableFunctions}
-          onCreateFunction={(staffFunction) =>
-            setAvailableFunctions((current) => [...current, staffFunction])
-          }
+        <StaffFormModal
+          member={dialog === "new" ? undefined : dialog}
           onClose={() => setDialog(null)}
-          onSave={saveStaff}
+          onSubmit={saveStaff}
         />
-      )}
-        </>
       )}
     </section>
   );

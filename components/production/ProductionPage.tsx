@@ -42,7 +42,8 @@ import { PageHeader } from "../common/PageHeader";
 import { StatCard } from "../common/StatCard";
 import { clientsSeed } from "../../lib/dummy-data/mock-data";
 import { equipmentSeed } from "../../lib/dummy-data/equipment";
-import { staffFunctions, staffSeed } from "../../lib/dummy-data/staff";
+import { useCrewWorkspace } from "../../lib/context/CrewContext";
+import { ProjectCrewAllocationSection } from "./ProjectCrewAllocationSection";
 import { QuotationPreview } from "../finance/QuotationManagement";
 
 // ─── Production-specific task seed ───────────────────────────────────────────
@@ -744,6 +745,7 @@ export function ProjectCreationView({
     return () => window.clearTimeout(printTimer);
   }, [printData]);
 
+  const { staff: crewDirectory, allocations: crewAllocations } = useCrewWorkspace();
   const selectedClient = clientsSeed.find((client) => client.id === clientId);
   const updateForm = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -756,10 +758,7 @@ export function ProjectCreationView({
           ),
         ]
       : resourceType === "Staff"
-        ? [
-            "All functions",
-            ...Array.from(new Set(staffFunctions.map((item) => item.role))),
-          ]
+        ? ["All functions", "Freelancer", "External Crew"]
         : ["All functions", "Post-production", "Production"];
   const availableResources = useMemo(() => {
     const raw =
@@ -773,12 +772,14 @@ export function ProjectCreationView({
               detail: item.company,
             }))
         : resourceType === "Staff"
-          ? staffSeed.map((item) => ({
-              id: item.id,
-              name: `${item.firstName} ${item.lastName}`,
-              function: item.function.role,
-              detail: item.freelance ? "External" : "Internal",
-            }))
+          ? crewDirectory
+              .filter((item) => item.recordStatus === "Active")
+              .map((item) => ({
+                id: item.id,
+                name: item.fullName,
+                function: item.staffType,
+                detail: item.designation,
+              }))
           : [
               {
                 id: "SVC-001",
@@ -807,7 +808,7 @@ export function ProjectCreationView({
           .toLowerCase()
           .includes(resourceSearch.toLowerCase()),
     );
-  }, [resourceType, resourceFunction, resourceSearch]);
+  }, [crewDirectory, resourceType, resourceFunction, resourceSearch]);
   const financials = useMemo(() => {
     const multiplier = (item: ProjectResource) =>
       item.unit === "Per Project"
@@ -873,13 +874,13 @@ export function ProjectCreationView({
           other.end > item.start,
       ) ||
       (item.type === "Staff" &&
-        staffSeed
-          .find((staff) => staff.id === item.id)
-          ?.bookings.some(
-            (booking) =>
-              booking.startDate < item.end.slice(0, 10) &&
-              booking.endDate > item.start.slice(0, 10),
-          )),
+        crewAllocations.some(
+          (alloc) =>
+            alloc.staffId === item.id &&
+            (alloc.allocationStatus === "Assigned" || alloc.allocationStatus === "In Progress") &&
+            alloc.startDate <= item.end.slice(0, 10) &&
+            alloc.endDate >= item.start.slice(0, 10),
+        )),
   );
   const addResource = (resource: {
     id: string;
@@ -888,7 +889,7 @@ export function ProjectCreationView({
   }) => {
     const isStaff = resourceType === "Staff";
     const index = isStaff
-      ? staffSeed.findIndex((item) => item.id === resource.id)
+      ? crewDirectory.findIndex((item) => item.id === resource.id)
       : equipmentSeed.findIndex((item) => item.id === resource.id);
     const defaultRate =
       resourceType === "Services"
@@ -1969,6 +1970,7 @@ function ProjectsView({
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [creating, setCreating] = useState(false);
+  const [subTab, setSubTab] = useState<"directory" | "crew">("directory");
 
   const myProjects = useMemo(
     () =>
@@ -2010,13 +2012,34 @@ function ProjectsView({
         <div>
           <span className="pc-kicker">PRODUCTION / PROJECTS</span>
           <h1>Projects</h1>
-          <p>Manage production briefs, resources, schedules and approvals.</p>
+          <p>Manage production briefs, crew allocations, schedules and approvals.</p>
         </div>
         <button className="pc-button primary" onClick={() => setCreating(true)}>
           <Plus size={15} /> Create new project
         </button>
       </div>
 
+      <div className="crew-subtabs">
+        <button
+          type="button"
+          className={subTab === "directory" ? "selected" : ""}
+          onClick={() => setSubTab("directory")}
+        >
+          Project Directory
+        </button>
+        <button
+          type="button"
+          className={subTab === "crew" ? "selected" : ""}
+          onClick={() => setSubTab("crew")}
+        >
+          Crew Allocation
+        </button>
+      </div>
+
+      {subTab === "crew" ? (
+        <ProjectCrewAllocationSection projects={projects} />
+      ) : (
+      <>
       <div className="prod-toolbar">
         <label className="inline-search">
           <Search size={15} />
@@ -2119,6 +2142,8 @@ function ProjectsView({
           </div>
         )}
       </div>
+      </>
+      )}
     </section>
   );
 }

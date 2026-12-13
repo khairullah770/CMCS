@@ -693,7 +693,7 @@ export function ClientManagementPage({
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Total Clients</span>
             <span className="eqp-kpi-icon eqp-icon-blue">
-              <Building2 size={18} />
+              <Building2 size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">{clients.length}</div>
@@ -703,7 +703,7 @@ export function ClientManagementPage({
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Individual Clients</span>
             <span className="eqp-kpi-icon eqp-icon-blue">
-              <UserRound size={18} />
+              <UserRound size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">
@@ -717,7 +717,7 @@ export function ClientManagementPage({
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Verified Email Contacts</span>
             <span className="eqp-kpi-icon eqp-icon-green">
-              <Mail size={18} />
+              <Mail size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">

@@ -72,6 +72,7 @@ import { PaymentsPage } from "./finance/PaymentsPage";
 import { ExpensesPage } from "./finance/ExpensesPage";
 import { SalariesPage } from "./finance/SalariesPage";
 import { EquipmentRentalPage } from "./finance/EquipmentRentalPage";
+import { CrewPaymentsPage } from "./finance/CrewPaymentsPage";
 import { EmployeesPage } from "./employees/EmployeesPage";
 import { ModulePage } from "./modules/ModulePage";
 import { TechnicalEmployeePage } from "./technical/TechnicalEmployeePage";
@@ -79,15 +80,17 @@ import { AdministrationEmployeePage } from "./employees/AdministrationEmployeePa
 import { OperationsTasksPage } from "./operations/OperationsTasksPage";
 import { FinanceDashboard } from "./finance/FinanceDashboard";
 import { ProductionPage, ProjectCreationView } from "./production/ProductionPage";
+import { ProjectCrewAllocationSection } from "./production/ProjectCrewAllocationSection";
 import { RateCardPage } from "./production/RateCardPage";
 import { AdministrationPage } from "./administration/AdministrationPage";
 import { ClientManagementPage } from "./clients/ClientManagementPage";
 import { EquipmentManagementPage } from "./equipment/EquipmentManagementPage";
 import { EquipmentProvider, useEquipmentWorkspace } from "../lib/context/EquipmentContext";
+import { CrewProvider, useCrewWorkspace } from "../lib/context/CrewContext";
 import { StaffManagementPage } from "./staff/StaffManagementPage";
 import { ServicesManagementPage } from "./services/ServicesManagementPage";
 import { RemindersPage } from "./reminders/RemindersPage";
-import { staffSeed } from "../lib/dummy-data/staff";
+import { buildInitialServicesWorkspaceState } from "../lib/services-seed";
 
 const nav = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -138,6 +141,7 @@ const financeNav = [
   { label: "Expenses", icon: ClipboardCheck },
   { label: "Salaries", icon: DollarSign },
   { label: "Equipment Rental", icon: Package },
+  { label: "Freelancer & Crew Payments", icon: UserCheck },
   { label: "Production", icon: ClipboardList },
   { label: "Documents", icon: FileText },
   { label: "Reports", icon: BarChart3 },
@@ -183,30 +187,71 @@ const productionNav = [
 
 const resourceTabs = ["Client", "Staff", "Equipment", "Services"] as const;
 type ResourceTab = (typeof resourceTabs)[number];
-const resourceMeta: Record<ResourceTab, { icon: typeof Contact; description: string; count: string }> = {
-  Client: { icon: Contact, description: "Manage client relationships and project contacts.", count: "CRM" },
-  Staff: { icon: Users, description: "Coordinate staff records and resource availability.", count: "People" },
-  Equipment: { icon: Package, description: "Track production assets, value and availability.", count: "Assets" },
-  Services: { icon: Clapperboard, description: "Manage video editing, satellite uplinks, live broadcast and studio services.", count: "Catalog" },
+const resourceMeta: Record<
+  ResourceTab,
+  { icon: typeof Contact; description: string; subtitle: string }
+> = {
+  Client: {
+    icon: Contact,
+    description: "Manage client relationships and project contacts.",
+    subtitle: "CRM & accounts",
+  },
+  Staff: {
+    icon: Users,
+    description: "Coordinate staff records and resource availability.",
+    subtitle: "Crew & roster",
+  },
+  Equipment: {
+    icon: Package,
+    description: "Track production assets, value and availability.",
+    subtitle: "Fleet & rentals",
+  },
+  Services: {
+    icon: Clapperboard,
+    description:
+      "Manage video editing, satellite uplinks, live broadcast and studio services.",
+    subtitle: "Media catalog",
+  },
 };
 
 function ResourcesWorkspaceTabs({
   resourceTab,
   onSelectTab,
   clientCount,
-  staffCount,
 }: {
   resourceTab: ResourceTab;
   onSelectTab: (tab: ResourceTab) => void;
   clientCount: number;
-  staffCount: number;
 }) {
   const { state } = useEquipmentWorkspace();
+  const { staff } = useCrewWorkspace();
+  const [servicesCount, setServicesCount] = useState<number>(
+    () => buildInitialServicesWorkspaceState().services.length,
+  );
+
+  useEffect(() => {
+    const syncServicesCount = () => {
+      try {
+        const raw = window.localStorage.getItem("cmcs-services-workspace-v1");
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as { services?: unknown[] };
+        if (Array.isArray(parsed?.services)) {
+          setServicesCount(parsed.services.length);
+        }
+      } catch {
+        // Keep seeded default count when storage is unavailable
+      }
+    };
+    syncServicesCount();
+    window.addEventListener("storage", syncServicesCount);
+    return () => window.removeEventListener("storage", syncServicesCount);
+  }, [resourceTab]);
+
   const dynamicCounts: Record<ResourceTab, string> = {
     Client: `${clientCount}`,
-    Staff: `${staffCount}`,
+    Staff: `${staff.length}`,
     Equipment: `${state.internalEquipment.length}`,
-    Services: "CMCS",
+    Services: `${servicesCount}`,
   };
 
   return (
@@ -223,7 +268,10 @@ function ResourcesWorkspaceTabs({
             onClick={() => onSelectTab(tab)}
           >
             <Icon size={15} />
-            <span>{tab}</span>
+            <span className="res-tab-copy">
+              <strong>{tab}</strong>
+              <em>{resourceMeta[tab].subtitle}</em>
+            </span>
             <small>{dynamicCounts[tab]}</small>
           </button>
         );
@@ -260,6 +308,7 @@ export function Dashboard({
     | "Invoices"
   >("Projects");
   const [showProjectWorkspace, setShowProjectWorkspace] = useState(false);
+  const [projectSubTab, setProjectSubTab] = useState<"directory" | "crew">("directory");
   const [resourceTab, setResourceTab] = useState<ResourceTab>("Equipment");
   const [projects, setProjects] = useState<Project[]>(projectsSeed);
   const [clients, setClients] = useState<Client[]>(clientsSeed);
@@ -674,6 +723,7 @@ export function Dashboard({
 
   return (
     <EquipmentProvider role={role} actorName={user.name} projects={projects} onNotify={notify}>
+      <CrewProvider role={role} actorName={user.name} onNotify={notify}>
       <div className={"app-shell is-visible " + (isHoo ? "heo-shell" : "")}>
       <a className="skip-link" href="#main-content">
         Skip to content
@@ -877,7 +927,6 @@ export function Dashboard({
                 resourceTab={resourceTab}
                 onSelectTab={setResourceTab}
                 clientCount={clients.length}
-                staffCount={staffSeed.length}
               />
               {resourceTab === "Client" && (
                 <ClientManagementPage
@@ -932,6 +981,9 @@ export function Dashboard({
           )}
           {active === "Equipment Rental" && (
             <EquipmentRentalPage projects={projects} onNotify={notify} />
+          )}
+          {active === "Freelancer & Crew Payments" && (
+            <CrewPaymentsPage projects={projects} onNotify={notify} />
           )}
           {isTechnical && active !== "Dashboard" && active !== "Clients" && (
             <TechnicalEmployeePage
@@ -1091,6 +1143,26 @@ export function Dashboard({
                       />
                     ) : (
                     <>
+                    <div className="crew-subtabs">
+                      <button
+                        type="button"
+                        className={projectSubTab === "directory" ? "selected" : ""}
+                        onClick={() => setProjectSubTab("directory")}
+                      >
+                        Project Directory
+                      </button>
+                      <button
+                        type="button"
+                        className={projectSubTab === "crew" ? "selected" : ""}
+                        onClick={() => setProjectSubTab("crew")}
+                      >
+                        Crew Allocation
+                      </button>
+                    </div>
+                    {projectSubTab === "crew" ? (
+                      <ProjectCrewAllocationSection projects={projects} />
+                    ) : (
+                    <>
                     <div className="resource-subview-bar">
                       <div>
                         <h2>Projects</h2>
@@ -1145,6 +1217,8 @@ export function Dashboard({
                         </div>
                       )}
                     </div>
+                    </>
+                    )}
                     </>
                     )}
                   </>
@@ -1268,6 +1342,7 @@ export function Dashboard({
       )}
       {toast && <div className="toast">{toast}</div>}
       </div>
+      </CrewProvider>
     </EquipmentProvider>
   );
 }

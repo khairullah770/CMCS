@@ -68,7 +68,10 @@ async function fetchWithProgress(url, cache) {
     } catch(e) {}
   }
   var res = await fetch(url, { credentials: "same-origin" });
-  if (!res.ok) throw new Error("Could not download OpenCV (" + res.status + ")");
+  var ct = (res.headers.get("content-type") || "").toLowerCase();
+  if (!res.ok || ct.indexOf("text/html") !== -1) {
+    throw new Error("Could not download OpenCV (" + res.status + ")");
+  }
   if (cache) cache.put(url, res.clone()).catch(function(){});
   return { res: res, cached: false };
 }

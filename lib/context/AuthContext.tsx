@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { users } from '../dummy-data/mock-data';
+import { safeParseJson } from '../safe-json';
 
 // API Base URL from environment variable
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '';
@@ -115,8 +116,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
       });
 
       if (response.ok) {
-        const data = await response.json();
-        setUser(data.data.user);
+        const data = await safeParseJson<{ data?: { user?: User } }>(response);
+        if (data?.data?.user) {
+          setUser(data.data.user);
+        } else {
+          safeStorageRemove('accessToken');
+          safeStorageRemove('refreshToken');
+          setAccessToken(null);
+          setRefreshToken(null);
+          setUser(null);
+        }
       } else {
         // Token is invalid, clear storage
         safeStorageRemove('accessToken');
@@ -171,10 +180,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       body: JSON.stringify({ email, password }),
     });
 
-    const data = await response.json();
+    const data = await safeParseJson<{
+      error?: { message?: string };
+      data?: { user: User; accessToken: string; refreshToken: string };
+    }>(response);
 
-    if (!response.ok) {
-      throw new Error(data.error?.message || 'Login failed');
+    if (!response.ok || !data?.data) {
+      throw new Error(data?.error?.message || 'Login failed');
     }
 
     // Save tokens
@@ -229,9 +241,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       body: JSON.stringify({ refreshToken }),
     });
 
-    const data = await response.json();
+    const data = await safeParseJson<{ data?: { accessToken: string } }>(response);
 
-    if (!response.ok) {
+    if (!response.ok || !data?.data?.accessToken) {
       // Refresh token is invalid, logout
       await logout();
       throw new Error('Session expired. Please login again.');

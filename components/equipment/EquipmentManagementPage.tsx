@@ -91,31 +91,45 @@ export function EquipmentManagementPage({
             <h2>Equipment Management</h2>
             <p>Unified internal inventory (including OB Vans), external supplier rentals, project conflict prevention, and maintenance.</p>
           </div>
+          <div className="res-subview-meta">
+            <span className="eqp-role-meta">
+              {state.internalEquipment.length} Internal · {state.suppliers.length} Suppliers ·{" "}
+              {state.kits.length} Rate Cards
+            </span>
+            <button
+              type="button"
+              className="secondary-button eqp-compact-btn"
+              onClick={() => setShowAuditModal(true)}
+            >
+              <History size={14} /> Audit Trail ({state.auditLogs.length})
+            </button>
+          </div>
         </div>
       ) : (
-        <PageHeader
-          eyebrow="RESOURCES / EQUIPMENT ERP"
-          title="Equipment Management"
-          copy="Unified internal inventory (including OB Vans), external supplier rentals, project conflict prevention, and maintenance."
-        />
+        <>
+          <PageHeader
+            eyebrow="RESOURCES / EQUIPMENT ERP"
+            title="Equipment Management"
+            copy="Unified internal inventory (including OB Vans), external supplier rentals, project conflict prevention, and maintenance."
+          />
+          <div className="eqp-role-strip">
+            <span>{roleHint}</span>
+            <div className="eqp-actions">
+              <span className="eqp-role-meta">
+                {state.internalEquipment.length} Internal · {state.suppliers.length} Suppliers ·{" "}
+                {state.kits.length} Rate Cards (Non-Inventory)
+              </span>
+              <button
+                type="button"
+                className="secondary-button eqp-compact-btn"
+                onClick={() => setShowAuditModal(true)}
+              >
+                <History size={14} /> Audit Trail ({state.auditLogs.length})
+              </button>
+            </div>
+          </div>
+        </>
       )}
-
-      <div className="eqp-role-strip">
-        <span>{roleHint}</span>
-        <div className="eqp-actions">
-          <span className="eqp-role-meta">
-            {state.internalEquipment.length} Internal · {state.suppliers.length} Suppliers ·{" "}
-            {state.kits.length} Rate Cards (Non-Inventory)
-          </span>
-          <button
-            type="button"
-            className="secondary-button eqp-compact-btn"
-            onClick={() => setShowAuditModal(true)}
-          >
-            <History size={14} /> Audit Trail ({state.auditLogs.length})
-          </button>
-        </div>
-      </div>
 
       <div className="eqp-subnav" role="tablist" aria-label="Equipment management modules">
         {tabs.map((tab) => {

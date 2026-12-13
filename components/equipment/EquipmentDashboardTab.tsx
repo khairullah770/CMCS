@@ -267,10 +267,10 @@ export function EquipmentDashboardTab({
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Internal Inventory</span>
             <span className="eqp-kpi-icon eqp-icon-blue">
-              <Package size={18} />
+              <Package size={15} />
             </span>
           </div>
-          <div className="eqp-kpi-value">{metrics.totalItems} assets</div>
+          <div className="eqp-kpi-value">{metrics.totalItems}</div>
           <div className="eqp-kpi-sub">
             {metrics.availableUnitsNow} of {metrics.totalUnits} units free ·{" "}
             {formatCurrency(metrics.totalAssetValue)}
@@ -279,12 +279,12 @@ export function EquipmentDashboardTab({
 
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
-            <span className="eqp-kpi-label">Asset Availability</span>
+            <span className="eqp-kpi-label">Ready for Dispatch</span>
             <span className="eqp-kpi-icon eqp-icon-green">
-              <CheckCircle2 size={18} />
+              <CheckCircle2 size={15} />
             </span>
           </div>
-          <div className="eqp-kpi-value">{metrics.statusCounts.Available} Ready</div>
+          <div className="eqp-kpi-value">{metrics.statusCounts.Available}</div>
           <div className="eqp-kpi-sub">
             {metrics.statusCounts.Booked} Booked · {metrics.statusCounts["Under Maintenance"]} Repair ·{" "}
             {metrics.statusCounts.Lost} Lost
@@ -293,16 +293,17 @@ export function EquipmentDashboardTab({
 
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
-            <span className="eqp-kpi-label">Active Bookings & Rentals</span>
+            <span className="eqp-kpi-label">Active Allocations</span>
             <span className="eqp-kpi-icon eqp-icon-amber">
-              <CalendarClock size={18} />
+              <CalendarClock size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">
-            {metrics.activeBookingsCount} Bookings · {metrics.activeRentalsCount} External
+            {metrics.activeBookingsCount + metrics.activeRentalsCount}
           </div>
           <div className="eqp-kpi-sub">
-            {upcomingReturns.length} upcoming return{upcomingReturns.length === 1 ? "" : "s"} tracked
+            {metrics.activeBookingsCount} internal · {metrics.activeRentalsCount} external ·{" "}
+            {upcomingReturns.length} return{upcomingReturns.length === 1 ? "" : "s"} due
           </div>
         </div>
 

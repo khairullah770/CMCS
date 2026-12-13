@@ -5,6 +5,7 @@ import { Project, Role } from "../../lib/types";
 import { ExpensesPage } from "./ExpensesPage";
 import { SalariesPage } from "./SalariesPage";
 import { EquipmentRentalPage } from "./EquipmentRentalPage";
+import { CrewPaymentsPage } from "./CrewPaymentsPage";
 
 export function FinancePage({
   projects,
@@ -14,13 +15,16 @@ export function FinancePage({
 }: {
   projects: Project[];
   onNotify: (message: string) => void;
-  initialView?: "expenses" | "salaries" | "equipment";
+  initialView?: "expenses" | "salaries" | "equipment" | "crew-payments";
   role?: Role;
 }) {
-  const [view, setView] = useState<"expenses" | "salaries" | "equipment">(initialView);
+  const [view, setView] = useState<
+    "expenses" | "salaries" | "equipment" | "crew-payments"
+  >(initialView);
   const showExpenses = role === "ceo" || role === "hoo";
   const showSalaries = role === "ceo" || role === "hoo" || role === "finance";
   const showEquipment = role === "ceo" || role === "hoo" || role === "finance";
+  const showCrewPayments = role === "ceo" || role === "hoo" || role === "finance";
 
   return (
     <section className="page-section finance-workspace">
@@ -55,6 +59,16 @@ export function FinancePage({
             Equipment Rental
           </button>
         )}
+        {showCrewPayments && (
+          <button
+            className={view === "crew-payments" ? "selected" : ""}
+            onClick={() => setView("crew-payments")}
+            role="tab"
+            aria-selected={view === "crew-payments"}
+          >
+            Freelancer & Crew Payments
+          </button>
+        )}
       </div>
       {view === "expenses" && showExpenses ? (
         <ExpensesPage projects={projects} role={role ?? "ceo"} onNotify={onNotify} />
@@ -62,6 +76,8 @@ export function FinancePage({
         <SalariesPage projects={projects} onNotify={onNotify} />
       ) : view === "equipment" && showEquipment ? (
         <EquipmentRentalPage projects={projects} onNotify={onNotify} />
+      ) : view === "crew-payments" && showCrewPayments ? (
+        <CrewPaymentsPage projects={projects} onNotify={onNotify} />
       ) : null}
     </section>
   );

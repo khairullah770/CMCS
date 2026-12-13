@@ -36,6 +36,7 @@ import {
   escapeCsvCell,
   formatCurrency,
 } from "../../lib/equipment-logic";
+import { safeParseJson } from "../../lib/safe-json";
 
 const SERVICES_STORAGE_KEY = "cmcs-services-workspace-v1";
 
@@ -762,7 +763,7 @@ export function ServicesManagementPage({
   useEffect(() => {
     let active = true;
     fetch("/api/services")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? safeParseJson<{ success?: boolean; source?: string; data?: ServicesWorkspaceState }>(res) : null))
       .then((payload) => {
         if (
           !active ||
@@ -1109,35 +1110,42 @@ export function ServicesManagementPage({
             <h2>Chinar Services</h2>
             <p>Manage video editing, satellite uplinks, live broadcast switching, audio mastering, and media services delivered by Chinar.</p>
           </div>
+          <div className="res-subview-meta">
+            <span className="eqp-role-meta">
+              {state.services.length} Services · {serviceLines.length} Service Lines ·{" "}
+              {activeAllocationsCount} Active Allocations
+            </span>
+          </div>
         </div>
       ) : (
-        <PageHeader
-          eyebrow="RESOURCES / CHINAR SERVICES"
-          title="Chinar Services"
-          copy="Manage video editing, satellite uplinks, live broadcast switching, audio mastering, and media services delivered by Chinar."
-        />
+        <>
+          <PageHeader
+            eyebrow="RESOURCES / CHINAR SERVICES"
+            title="Chinar Services"
+            copy="Manage video editing, satellite uplinks, live broadcast switching, audio mastering, and media services delivered by Chinar."
+          />
+          <div className="eqp-role-strip">
+            <span>
+              {canManage
+                ? "Manage Chinar's service catalog, standard billing rates, turnaround times, and project allocations."
+                : "Read-only catalog of Chinar media & transmission services."}
+            </span>
+            <div className="eqp-actions">
+              <span className="eqp-role-meta">
+                {state.services.length} Services · {serviceLines.length} Service Lines ·{" "}
+                {activeAllocationsCount} Active Allocations
+              </span>
+            </div>
+          </div>
+        </>
       )}
-
-      <div className="eqp-role-strip">
-        <span>
-          {canManage
-            ? "Manage Chinar's service catalog, standard billing rates, turnaround times, and project allocations."
-            : "Read-only catalog of Chinar media & transmission services."}
-        </span>
-        <div className="eqp-actions">
-          <span className="eqp-role-meta">
-            {state.services.length} Services · {serviceLines.length} Service Lines ·{" "}
-            {activeAllocationsCount} Active Allocations
-          </span>
-        </div>
-      </div>
 
       <div className="eqp-kpi-grid">
         <div className="panel eqp-kpi-card">
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Total Services</span>
             <span className="eqp-kpi-icon eqp-icon-blue">
-              <Layers size={18} />
+              <Layers size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">{state.services.length}</div>
@@ -1149,7 +1157,7 @@ export function ServicesManagementPage({
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Available Services</span>
             <span className="eqp-kpi-icon eqp-icon-green">
-              <CheckCircle2 size={18} />
+              <CheckCircle2 size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">{availableCount}</div>
@@ -1162,7 +1170,7 @@ export function ServicesManagementPage({
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Active Bookings</span>
             <span className="eqp-kpi-icon eqp-icon-blue">
-              <CalendarClock size={18} />
+              <CalendarClock size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">{activeAllocationsCount}</div>
@@ -1175,7 +1183,7 @@ export function ServicesManagementPage({
           <div className="eqp-kpi-head">
             <span className="eqp-kpi-label">Allocated Service Value</span>
             <span className="eqp-kpi-icon eqp-icon-amber">
-              <Radio size={18} />
+              <Radio size={15} />
             </span>
           </div>
           <div className="eqp-kpi-value">{formatCurrency(totalAllocatedUsd)}</div>

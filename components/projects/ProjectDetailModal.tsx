@@ -19,6 +19,7 @@ import {
 } from "../../lib/types";
 import { formatDate, money } from "../../lib/dummy-data/mock-data";
 import { CeoApproval } from "../ceo/CeoApproval";
+import { ProjectCrewAllocationSection } from "../production/ProjectCrewAllocationSection";
 
 const getApprovalStatus = (project: Project): ProjectApprovalStatus =>
   project.approvalStatus ??
@@ -195,6 +196,14 @@ export function ProjectDetailModal({
                 <InfoCard label="Tax" value={money(tax)} />
                 <InfoCard label="Payment terms" value={selected.paymentTerms ?? "As agreed in quotation"} />
               </div>
+            </section>
+
+            <section className="project-detail-card project-detail-wide">
+              <ProjectCrewAllocationSection
+                projects={[selected]}
+                fixedProject={selected}
+                compact
+              />
             </section>
           </div>
         )}

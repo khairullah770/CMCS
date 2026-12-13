@@ -28,6 +28,7 @@ import {
   deriveNextSequentialCode,
 } from "../equipment-logic";
 import { Expense, Project, Role } from "../types";
+import { safeParseJson } from "../safe-json";
 
 const STORAGE_KEY = "cmcs-equipment-workspace-v1";
 const EXPENSES_STORAGE_KEY = "cmcsExpenses";
@@ -292,7 +293,7 @@ export function EquipmentProvider({
   useEffect(() => {
     let active = true;
     fetch("/api/equipment")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? safeParseJson<{ success?: boolean; source?: string; data?: EquipmentWorkspaceState }>(res) : null))
       .then((payload) => {
         if (!active || !payload?.success || payload.source !== "postgres" || !payload.data) return;
         setState(payload.data);
