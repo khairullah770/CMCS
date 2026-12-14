@@ -186,10 +186,6 @@ function ServiceFormModal({
               {service ? service.code : "NEW CHINAR SERVICE"}
             </span>
             <h2>{service ? `Edit ${service.name}` : "Add Chinar Service"}</h2>
-            <p>
-              Register a production, post-production, satellite, or broadcast service offered
-              by Chinar.
-            </p>
           </div>
           <button
             type="button"
@@ -208,7 +204,7 @@ function ServiceFormModal({
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Video Editing, Ku-Band Satellite Uplink"
+                placeholder="e.g # Ku-Band Satellite Uplink"
               />
             </label>
             <label>
@@ -217,7 +213,6 @@ function ServiceFormModal({
                 list="chinar-service-lines"
                 value={serviceLine}
                 onChange={(e) => setServiceLine(e.target.value)}
-                placeholder="e.g. Video Editing, Satellite & Transmission"
               />
               <datalist id="chinar-service-lines">
                 {SERVICE_LINE_SUGGESTIONS.map((opt) => (
@@ -243,7 +238,7 @@ function ServiceFormModal({
               <input
                 type="number"
                 min={0}
-                step="0.01"
+                step="0.1"
                 value={standardRate}
                 onChange={(e) => setStandardRate(e.target.value)}
               />
@@ -273,22 +268,6 @@ function ServiceFormModal({
                 ))}
               </select>
             </label>
-            <label>
-              <span>Turnaround / Lead Time</span>
-              <input
-                value={leadTime}
-                onChange={(e) => setLeadTime(e.target.value)}
-                placeholder="e.g. Same day, 4 hours advance, 48 hours"
-              />
-            </label>
-            <label>
-              <span>Included Deliverables</span>
-              <input
-                value={deliverables}
-                onChange={(e) => setDeliverables(e.target.value)}
-                placeholder="e.g. ProRes master, color pass, MCR uplink slot"
-              />
-            </label>
           </div>
 
           <label>
@@ -297,7 +276,6 @@ function ServiceFormModal({
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Technical workflow, studio specs, crew support, or capacity..."
             />
           </label>
 
@@ -307,15 +285,12 @@ function ServiceFormModal({
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Booking requirements, prerequisites, or internal instructions..."
             />
           </label>
-
           <div className="eqp-upload-row">
             <label className="upload-field">
-              <span>Service Image / Thumbnail</span>
               <div>
-                <Upload size={14} /> Upload Image
+                <Upload size={14} /> Upload Service Image
                 <input type="file" accept="image/*" hidden onChange={handleImage} />
               </div>
             </label>
