@@ -156,8 +156,12 @@ export function checkCrewAllocationConflicts(input: {
   };
 }
 
-export function isAllocationEligibleForFinance(allocation: ProjectCrewAllocation): boolean {
+export function isAllocationEligibleForFinance(
+  allocation: ProjectCrewAllocation,
+  hasApprovedCommitment = false,
+): boolean {
   if (allocation.allocationStatus === "Cancelled") return false;
+  if (hasApprovedCommitment) return true;
   return (
     allocation.allocationStatus === "Completed" ||
     allocation.projectStatus.toLowerCase() === "completed"

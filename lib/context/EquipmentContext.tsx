@@ -44,6 +44,7 @@ export type EquipmentContextValue = {
   canManageOperations: boolean;
   canManageFinancePayments: boolean;
   canViewOnly: boolean;
+  refreshWorkspace: () => Promise<void>;
 
   // Categories
   createCategory: (name: string, description?: string) => ActionResult<EquipmentCategory>;
@@ -289,10 +290,33 @@ export function EquipmentProvider({
     return buildInitialEquipmentWorkspaceState();
   });
 
+  const refreshWorkspace = useCallback(async () => {
+    try {
+      const res = await fetch("/api/equipment", { cache: "no-store" });
+      if (!res.ok) return;
+      const payload = await safeParseJson<{
+        success?: boolean;
+        source?: string;
+        data?: EquipmentWorkspaceState;
+      }>(res);
+      if (!payload?.success || !payload.data) return;
+      setState(payload.data);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload.data));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+    } catch {
+      // Keep current state on transient failure
+    }
+  }, []);
+
   // Sync with backend API on mount if Postgres is populated
   useEffect(() => {
     let active = true;
-    fetch("/api/equipment")
+    fetch("/api/equipment", { cache: "no-store" })
       .then((res) => (res.ok ? safeParseJson<{ success?: boolean; source?: string; data?: EquipmentWorkspaceState }>(res) : null))
       .then((payload) => {
         if (!active || !payload?.success || payload.source !== "postgres" || !payload.data) return;
@@ -1581,6 +1605,7 @@ export function EquipmentProvider({
       canManageOperations,
       canManageFinancePayments,
       canViewOnly,
+      refreshWorkspace,
       createCategory,
       renameCategory,
       deleteCategory,
@@ -1612,6 +1637,7 @@ export function EquipmentProvider({
       canManageFinancePayments,
       canManageOperations,
       canViewOnly,
+      refreshWorkspace,
       completeMaintenanceLog,
       createBooking,
       createCategory,

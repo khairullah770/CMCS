@@ -56,7 +56,7 @@ export function FinancePage({
             role="tab"
             aria-selected={view === "equipment"}
           >
-            Equipment Rental
+            External Supplier Payables
           </button>
         )}
         {showCrewPayments && (
@@ -66,7 +66,7 @@ export function FinancePage({
             role="tab"
             aria-selected={view === "crew-payments"}
           >
-            Freelancer & Crew Payments
+            Freelancer &amp; Crew Payables
           </button>
         )}
       </div>

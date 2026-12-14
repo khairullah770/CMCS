@@ -160,15 +160,16 @@ function ClientDialog({
     });
   }
   return (
-    <div className="dialog-backdrop" role="presentation">
+    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
       <div
         className="dialog client-dialog client-profile-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="client-dialog-title"
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="dialog-head">
-          <div>
+          <div className="client-modal-title-group">
             <span className="eyebrow">
               {client ? "EDIT CLIENT" : "NEW CLIENT"}
             </span>
@@ -180,234 +181,262 @@ function ClientDialog({
               place.
             </p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-button client-modal-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
             <X size={18} />
           </button>
         </div>
-        <form className="dialog-form" onSubmit={submit}>
-          <div className="client-dialog-section client-details-section">
-            <div className="client-section-title">
-              <Building2 size={15} />
-              <div>
-                <strong>Client details</strong>
-                <small>Basic identity and commercial preferences</small>
-              </div>  
-            </div>
-            <div className="client-form-grid">
-              <label className="client-span-2">
-                <span className="client-field-label">
-                  Client / Company Name{" "}
-                  <span className="required-mark">*</span>
+
+        <form className="client-modal-form" onSubmit={submit}>
+          <div className="client-modal-body">
+            {error && <div className="crew-form-alert is-error">{error}</div>}
+
+            <section className="client-dialog-section client-details-section">
+              <div className="client-section-title">
+                <span className="client-section-icon">
+                  <Building2 size={16} />
                 </span>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(e) => update("name", e.target.value)}
-                  placeholder="e.g. United Nations Development Programme"
-                />
-              </label>
-              <label>
-                Managed By
-                <input
-                  value={form.managedBy}
-                  onChange={(e) => update("managedBy", e.target.value)}
-                  placeholder="Enter manager name"
-                />
-              </label>
-              <label>
-                Client Type
-                <select
-                  value={form.type}
-                  onChange={(e) => update("type", e.target.value)}
-                >
-                  <option>Company</option>
-                  <option>Organization</option>
-                  <option>Individual</option>
-                  <option> Government</option>
-                </select>
-              </label>
-              <label>
-                Production
-                <div className="client-option-field">
-                  <select
-                    value={form.production}
-                    onChange={(e) => update("production", e.target.value)}
-                  >
-                    {productions.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => addCustomOption("production")}
-                    aria-label="Add custom production"
-                    title="Add custom production"
-                  >
-                    <Plus size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button danger-text"
-                    onClick={() => removeOption("production")}
-                    aria-label="Remove selected production"
-                    title="Remove selected production"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                <div>
+                  <strong>Client details</strong>
+                  <small>Basic identity and commercial preferences</small>
                 </div>
-              </label>
-              <label>
-                Interest
-                <div className="client-option-field">
-                  <select
-                    value={form.interest}
-                    onChange={(e) => update("interest", e.target.value)}
-                  >
-                    {interests.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => addCustomOption("interest")}
-                    aria-label="Add custom interest"
-                    title="Add custom interest"
-                  >
-                    <Plus size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button danger-text"
-                    onClick={() => removeOption("interest")}
-                    aria-label="Remove selected interest"
-                    title="Remove selected interest"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </label>
-            </div>
-          </div>
-          <div className="client-dialog-section">
-            <div className="client-section-title">
-              <UserRound size={15} />
-              <div>
-                <strong>Contact information</strong>
-                <small>Primary contact details for this client</small>
               </div>
-            </div>
-            <div className="client-form-grid">
-              <label>
-                Prefix
-                <select
-                  value={form.prefix}
-                  onChange={(e) => update("prefix", e.target.value)}
-                >
-                  <option>Mr.</option>
-                  <option>Ms.</option>
-                  <option>Dr.</option>
-                  <option>Prof.</option>
-                  <option>Rev.</option>
-                  <option>Mrs.</option>
-                </select>
-              </label>
-              <label>
-                First Name
-                <input
-                  value={form.firstName}
-                  onChange={(e) => update("firstName", e.target.value)}
-                />
-              </label>
-              <label>
-                Last Name
-                <input
-                  value={form.lastName}
-                  onChange={(e) => update("lastName", e.target.value)}
-                />
-              </label>
-              <label>
-                Job Title
-                <input
-                  value={form.jobTitle}
-                  onChange={(e) => update("jobTitle", e.target.value)}
-                  placeholder="Procurement manager"
-                />
-              </label>
-              <label>
-                Telephone
-                <input
-                  value={form.phone}
-                  onChange={(e) => update("phone", e.target.value)}
-                  placeholder=""
-                />
-              </label>
-              <label>
-                Mobile
-                <input placeholder="" />
-              </label>
-              <label className="client-span-2">
-                Email
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => update("email", e.target.value)}
-                  placeholder=""
-                />
-              </label>
-              <label className="client-span-2">
-                Address
-                <input
-                  value={form.address}
-                  onChange={(e) => update("address", e.target.value)}
-                  placeholder="Street, city, country"
-                />
-              </label>
-              <label className="client-span-2 client-image-upload">
-                Profile Image
-                <input
-                  ref={profileImageInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) update("profileImage", URL.createObjectURL(file));
-                  }}
-                />
-                <span>
-                  {form.profileImage ? (
-                    <img src={form.profileImage} alt="" />
-                  ) : (
-                    <ImagePlus size={18} />
-                  )}
-                  <b>
-                    {form.profileImage
-                      ? "Profile image selected"
-                      : "Upload profile image"}
-                  </b>
-                  <small>PNG or JPG</small>
-                </span>
-                {form.profileImage && (
-                  <button
-                    type="button"
-                    className="client-image-delete icon-button danger-text"
-                    onClick={() => {
-                      update("profileImage", "");
-                      if (profileImageInputRef.current) {
-                        profileImageInputRef.current.value = "";
-                      }
-                    }}
-                    aria-label="Delete profile image"
-                    title="Delete profile image"
+              <div className="client-form-grid">
+                <label className="client-span-2">
+                  <span className="client-field-label">
+                    Client / Company Name{" "}
+                    <span className="required-mark">*</span>
+                  </span>
+                  <input
+                    required
+                    value={form.name}
+                    onChange={(e) => update("name", e.target.value)}
+                    placeholder="e.g. United Nations Development Programme"
+                  />
+                </label>
+                <label>
+                  <span>Managed By</span>
+                  <input
+                    value={form.managedBy}
+                    onChange={(e) => update("managedBy", e.target.value)}
+                    placeholder="Enter manager name"
+                  />
+                </label>
+                <label>
+                  <span>Client Type</span>
+                  <select
+                    value={form.type}
+                    onChange={(e) => update("type", e.target.value)}
                   >
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </label>
-            </div>
+                    <option value="Company">Company</option>
+                    <option value="Organization">Organization</option>
+                    <option value="Individual">Individual</option>
+                    <option value="Government">Government</option>
+                  </select>
+                </label>
+                <div className="client-field-group">
+                  <span className="client-field-label">Production</span>
+                  <div className="client-option-field">
+                    <select
+                      value={form.production}
+                      onChange={(e) => update("production", e.target.value)}
+                      aria-label="Production"
+                    >
+                      {productions.map((item) => (
+                        <option key={item}>{item}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => addCustomOption("production")}
+                      aria-label="Add custom production"
+                      title="Add custom production"
+                    >
+                      <Plus size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button danger-text"
+                      onClick={() => removeOption("production")}
+                      aria-label="Remove selected production"
+                      title="Remove selected production"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+                <div className="client-field-group">
+                  <span className="client-field-label">Interest</span>
+                  <div className="client-option-field">
+                    <select
+                      value={form.interest}
+                      onChange={(e) => update("interest", e.target.value)}
+                      aria-label="Interest"
+                    >
+                      {interests.map((item) => (
+                        <option key={item}>{item}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => addCustomOption("interest")}
+                      aria-label="Add custom interest"
+                      title="Add custom interest"
+                    >
+                      <Plus size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button danger-text"
+                      onClick={() => removeOption("interest")}
+                      aria-label="Remove selected interest"
+                      title="Remove selected interest"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="client-dialog-section">
+              <div className="client-section-title">
+                <span className="client-section-icon">
+                  <UserRound size={16} />
+                </span>
+                <div>
+                  <strong>Contact information</strong>
+                  <small>Primary contact details and profile photo</small>
+                </div>
+              </div>
+              <div className="client-form-grid">
+                <div className="client-span-2 client-name-trio">
+                  <label>
+                    <span>Prefix</span>
+                    <select
+                      value={form.prefix}
+                      onChange={(e) => update("prefix", e.target.value)}
+                    >
+                      <option>Mr.</option>
+                      <option>Ms.</option>
+                      <option>Dr.</option>
+                      <option>Prof.</option>
+                      <option>Rev.</option>
+                      <option>Mrs.</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>First Name</span>
+                    <input
+                      value={form.firstName}
+                      onChange={(e) => update("firstName", e.target.value)}
+                      placeholder="First name"
+                    />
+                  </label>
+                  <label>
+                    <span>Last Name</span>
+                    <input
+                      value={form.lastName}
+                      onChange={(e) => update("lastName", e.target.value)}
+                      placeholder="Last name"
+                    />
+                  </label>
+                </div>
+                <label>
+                  <span>Job Title</span>
+                  <input
+                    value={form.jobTitle}
+                    onChange={(e) => update("jobTitle", e.target.value)}
+                    placeholder="e.g. Procurement Manager"
+                  />
+                </label>
+                <label>
+                  <span>Email</span>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => update("email", e.target.value)}
+                    placeholder="name@organization.org"
+                  />
+                </label>
+                <label>
+                  <span>Telephone</span>
+                  <input
+                    value={form.phone}
+                    onChange={(e) => update("phone", e.target.value)}
+                    placeholder="+93 20 000 0000"
+                  />
+                </label>
+                <label>
+                  <span>Mobile</span>
+                  <input placeholder="+93 70 000 0000" />
+                </label>
+                <label className="client-span-2">
+                  <span>Address</span>
+                  <input
+                    value={form.address}
+                    onChange={(e) => update("address", e.target.value)}
+                    placeholder="Street, district, city, country"
+                  />
+                </label>
+                <div className="client-span-2 client-field-group">
+                  <span className="client-field-label">Profile Image / Logo</span>
+                  <div className="client-image-upload-row">
+                    <label className="client-image-upload-trigger">
+                      <input
+                        ref={profileImageInputRef}
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) update("profileImage", URL.createObjectURL(file));
+                        }}
+                      />
+                      <span className="client-image-preview">
+                        {form.profileImage ? (
+                          <img src={form.profileImage} alt="Client profile preview" />
+                        ) : (
+                          <ImagePlus size={18} />
+                        )}
+                      </span>
+                      <span className="client-image-copy">
+                        <strong>
+                          {form.profileImage
+                            ? "Profile image selected"
+                            : "Upload profile image"}
+                        </strong>
+                        <small>PNG or JPG · Click to browse</small>
+                      </span>
+                    </label>
+                    {form.profileImage && (
+                      <button
+                        type="button"
+                        className="button button-secondary client-image-remove"
+                        onClick={() => {
+                          update("profileImage", "");
+                          if (profileImageInputRef.current) {
+                            profileImageInputRef.current.value = "";
+                          }
+                        }}
+                        aria-label="Delete profile image"
+                        title="Delete profile image"
+                      >
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
-          {error && <p className="field-error">{error}</p>}
+
           <div className="dialog-actions">
             <button
               type="button"
@@ -449,20 +478,30 @@ function ActivityDialog({
   const update = (key: string, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
   return (
-    <div className="dialog-backdrop" role="presentation">
-      <div className="dialog client-activity-dialog">
+    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="dialog client-profile-dialog client-activity-dialog"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="dialog-head">
-          <div>
+          <div className="client-modal-title-group">
             <span className="eyebrow">CLIENT ACTIVITY</span>
             <h2>{activity ? "Edit activity" : "Add activity"}</h2>
             <p>Track the next action for {clientName}.</p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-button client-modal-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
             <X size={18} />
           </button>
         </div>
         <form
-          className="dialog-form"
+          className="client-modal-form"
           onSubmit={(e) => {
             e.preventDefault();
             onSave({
@@ -474,71 +513,76 @@ function ActivityDialog({
             });
           }}
         >
-          <div className="client-form-grid">
-            <label>
-              Action Date
-              <input
-                type="date"
-                value={form.actionDate}
-                onChange={(e) => update("actionDate", e.target.value)}
-              />
-            </label>
-            <label>
-              Action Type
-              <select
-                value={form.actionType}
-                onChange={(e) => update("actionType", e.target.value)}
-              >
-                <option>Meeting</option>
-                <option>Call</option>
-                <option>Email</option>
-                <option>Follow-up</option>
-              </select>
-            </label>
-            <label className="client-span-2">
-              Subject
-              <input
-                required
-                value={form.subject}
-                onChange={(e) => update("subject", e.target.value)}
-              />
-            </label>
-            <label>
-              Contact
-              <input
-                value={form.contact}
-                onChange={(e) => update("contact", e.target.value)}
-              />
-            </label>
-            <label>
-              Managed By
-              <input
-                value={form.managedBy}
-                onChange={(e) => update("managedBy", e.target.value)}
-              />
-            </label>
-            <label>
-              Priority
-              <select
-                value={form.priority}
-                onChange={(e) => update("priority", e.target.value)}
-              >
-                <option>Low</option>
-                <option>Medium</option>
-                <option>High</option>
-              </select>
-            </label>
-            <label>
-              Status
-              <select
-                value={form.status}
-                onChange={(e) => update("status", e.target.value)}
-              >
-                <option>Open</option>
-                <option>In Progress</option>
-                <option>Completed</option>
-              </select>
-            </label>
+          <div className="client-modal-body">
+            <div className="client-dialog-section">
+              <div className="client-form-grid">
+                <label>
+                  <span>Action Date</span>
+                  <input
+                    type="date"
+                    value={form.actionDate}
+                    onChange={(e) => update("actionDate", e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Action Type</span>
+                  <select
+                    value={form.actionType}
+                    onChange={(e) => update("actionType", e.target.value)}
+                  >
+                    <option>Meeting</option>
+                    <option>Call</option>
+                    <option>Email</option>
+                    <option>Follow-up</option>
+                  </select>
+                </label>
+                <label className="client-span-2">
+                  <span>Subject</span>
+                  <input
+                    required
+                    value={form.subject}
+                    onChange={(e) => update("subject", e.target.value)}
+                    placeholder="Follow-up subject"
+                  />
+                </label>
+                <label>
+                  <span>Contact</span>
+                  <input
+                    value={form.contact}
+                    onChange={(e) => update("contact", e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Managed By</span>
+                  <input
+                    value={form.managedBy}
+                    onChange={(e) => update("managedBy", e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Priority</span>
+                  <select
+                    value={form.priority}
+                    onChange={(e) => update("priority", e.target.value)}
+                  >
+                    <option>Low</option>
+                    <option>Medium</option>
+                    <option>High</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Status</span>
+                  <select
+                    value={form.status}
+                    onChange={(e) => update("status", e.target.value)}
+                  >
+                    <option>Open</option>
+                    <option>In Progress</option>
+                    <option>Completed</option>
+                  </select>
+                </label>
+              </div>
+            </div>
           </div>
           <div className="dialog-actions">
             <button
@@ -548,7 +592,7 @@ function ActivityDialog({
             >
               Cancel
             </button>
-            <button className="button button-primary">
+            <button className="button button-primary" type="submit">
               {activity ? "Save activity" : "Add activity"}
             </button>
           </div>

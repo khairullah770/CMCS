@@ -7,7 +7,10 @@ import {
   ServicesWorkspaceState,
 } from "./services-types";
 
-let memoryStore: ServicesWorkspaceState | null = null;
+const globalForServices = globalThis as typeof globalThis & {
+  __cmcsServicesStore?: ServicesWorkspaceState;
+};
+
 let pgUnavailable = false;
 
 function isPostgresConfigured(): boolean {
@@ -22,17 +25,19 @@ function isConnectionFailure(err: unknown): boolean {
     code === "ENOTFOUND" ||
     code === "ECONNREFUSED" ||
     code === "ETIMEDOUT" ||
+    code === "42P01" ||
     msg.includes("EAI_AGAIN") ||
     msg.includes("ENOTFOUND") ||
-    msg.includes("ECONNREFUSED")
+    msg.includes("ECONNREFUSED") ||
+    msg.includes("does not exist")
   );
 }
 
-function getMemoryStore(): ServicesWorkspaceState {
-  if (!memoryStore) {
-    memoryStore = buildInitialServicesWorkspaceState();
+export function getServicesMemoryStore(): ServicesWorkspaceState {
+  if (!globalForServices.__cmcsServicesStore) {
+    globalForServices.__cmcsServicesStore = buildInitialServicesWorkspaceState();
   }
-  return memoryStore;
+  return globalForServices.__cmcsServicesStore;
 }
 
 export async function getServicesWorkspace(): Promise<{
@@ -40,7 +45,7 @@ export async function getServicesWorkspace(): Promise<{
   data: ServicesWorkspaceState;
 }> {
   if (!isPostgresConfigured()) {
-    return { source: "workspace-store", data: getMemoryStore() };
+    return { source: "workspace-store", data: getServicesMemoryStore() };
   }
 
   try {
@@ -105,18 +110,90 @@ export async function getServicesWorkspace(): Promise<{
     } else {
       console.warn("Services PostgreSQL query fell back to workspace store:", error);
     }
-    return { source: "workspace-store", data: getMemoryStore() };
+    return { source: "workspace-store", data: getServicesMemoryStore() };
   }
 }
 
 export async function syncServicesWorkspacePg(nextState: ServicesWorkspaceState): Promise<void> {
-  memoryStore = nextState;
+  globalForServices.__cmcsServicesStore = nextState;
   if (!isPostgresConfigured()) return;
 
   let client: PoolClient | null = null;
   try {
     client = await db.connect();
     await client.query("BEGIN");
+    for (const s of nextState.services) {
+      await client.query(
+        `INSERT INTO chinar_services (
+           id, service_code, name, service_line, unit_type, standard_rate, currency,
+           lead_time, deliverables, description, image_url, status, notes
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+         ON CONFLICT (id) DO UPDATE SET
+           service_code = EXCLUDED.service_code,
+           name = EXCLUDED.name,
+           service_line = EXCLUDED.service_line,
+           unit_type = EXCLUDED.unit_type,
+           standard_rate = EXCLUDED.standard_rate,
+           currency = EXCLUDED.currency,
+           lead_time = EXCLUDED.lead_time,
+           deliverables = EXCLUDED.deliverables,
+           description = EXCLUDED.description,
+           image_url = EXCLUDED.image_url,
+           status = EXCLUDED.status,
+           notes = EXCLUDED.notes`,
+        [
+          s.id,
+          s.code,
+          s.name,
+          s.serviceLine,
+          s.unitType,
+          s.standardRate,
+          s.currency,
+          s.leadTime,
+          s.deliverables,
+          s.description,
+          s.image ?? null,
+          s.status,
+          s.notes,
+        ],
+      );
+    }
+    for (const a of nextState.allocations) {
+      await client.query(
+        `INSERT INTO chinar_service_allocations (
+           id, allocation_code, service_id, service_name, project_id, project_name,
+           quantity, unit_type, unit_rate, currency, total_amount, start_date, end_date,
+           assigned_lead, status, notes
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         ON CONFLICT (id) DO UPDATE SET
+           quantity = EXCLUDED.quantity,
+           unit_rate = EXCLUDED.unit_rate,
+           total_amount = EXCLUDED.total_amount,
+           start_date = EXCLUDED.start_date,
+           end_date = EXCLUDED.end_date,
+           assigned_lead = EXCLUDED.assigned_lead,
+           status = EXCLUDED.status,
+           notes = EXCLUDED.notes`,
+        [
+          a.id,
+          a.code,
+          a.serviceId,
+          a.serviceName,
+          a.projectId,
+          a.projectName,
+          a.quantity,
+          a.unitType,
+          a.unitRate,
+          a.currency,
+          a.totalAmount,
+          a.startDate,
+          a.endDate,
+          a.assignedLead,
+          a.status,
+          a.notes,
+        ],
+      );
+    }
     await client.query("COMMIT");
   } catch (err) {
     if (isConnectionFailure(err)) {

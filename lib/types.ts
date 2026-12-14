@@ -22,6 +22,7 @@ export type Role =
 export type Status = "In Progress" | "Upcoming" | "Completed" | "Rejected";
 
 export type ProjectApprovalStatus =
+  | "Draft"
   | "Under Review"
   | "Approved"
   | "Changes Requested"
@@ -34,6 +35,10 @@ export type Project = {
   name: string;
   client: string;
   clientId?: string;
+  clientContactPerson?: string;
+  clientPhone?: string;
+  clientEmail?: string;
+  clientAddress?: string;
   owner: string;
   start: string;
   end: string;
@@ -47,6 +52,20 @@ export type Project = {
   createdAt?: string;
   category?: string;
   description?: string;
+  tvProgram?: string;
+  version?: string;
+  validity?: string;
+  country?: string;
+  city?: string;
+  currency?: "USD" | "AFN";
+  exchangeRate?: number;
+  discountPercent?: number;
+  additionalFees?: number;
+  taxPercent?: number;
+  additionalCopyrightsCost?: number;
+  additionalCopyrightsSelling?: number;
+  additionalSuppliesCost?: number;
+  additionalSuppliesSelling?: number;
   services?: string[];
   selectedEquipment?: string[];
   resourceCosts?: number;
@@ -54,6 +73,10 @@ export type Project = {
   discount?: number;
   tax?: number;
   paymentTerms?: string;
+  internalNotes?: string;
+  financialNotes?: string;
+  specialInstructions?: string;
+  quotationId?: string;
   revisionComments?: string[];
   submissionHistory?: { date: string; status: string; actor: string }[];
 };

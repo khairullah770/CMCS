@@ -738,13 +738,10 @@ export function ProjectCrewAllocationSection({
             <table className="crew-history-table">
               <thead>
                 <tr>
-                  <th>ID</th>
                   <th>Staff Member</th>
-                  {!fixedProject && <th>Project</th>}
-                  <th>Responsibility</th>
+                  <th>{fixedProject ? "Responsibility" : "Project & Responsibility"}</th>
                   <th>Schedule</th>
-                  <th>Payment Model & Rate</th>
-                  <th>Agreed Total</th>
+                  <th>Agreement &amp; Fee</th>
                   <th>Status</th>
                   {canAllocateCrew && <th>Actions</th>}
                 </tr>
@@ -752,31 +749,38 @@ export function ProjectCrewAllocationSection({
               <tbody>
                 {scopedAllocations.map((alloc) => (
                   <tr key={alloc.id}>
-                    <td className="mono-cell">{alloc.allocationCode}</td>
                     <td>
-                      <strong>{alloc.staffName}</strong>
+                      <div className="crew-table-code-line">
+                        <span className="crew-history-code">{alloc.allocationCode}</span>
+                        <strong>{alloc.staffName}</strong>
+                      </div>
                       <small>
                         {alloc.staffCode} · {alloc.staffType} · {alloc.staffDesignation}
                       </small>
                     </td>
-                    {!fixedProject && (
-                      <td>
-                        <strong>{alloc.projectName}</strong>
-                        <small>{alloc.projectId}</small>
-                      </td>
-                    )}
-                    <td>{alloc.responsibility}</td>
+                    <td>
+                      {!fixedProject && (
+                        <>
+                          <strong>{alloc.projectName}</strong>
+                          <small className="mono-cell">{alloc.projectId}</small>
+                        </>
+                      )}
+                      <div className={fixedProject ? "crew-table-resp is-primary" : "crew-table-resp"}>
+                        {alloc.responsibility}
+                      </div>
+                    </td>
                     <td className="mono-cell">
-                      {alloc.startDate} → {alloc.endDate}
+                      {alloc.startDate}
+                      <small>→ {alloc.endDate}</small>
                     </td>
                     <td>
-                      {alloc.paymentModel}
+                      <strong className="mono-cell">
+                        {formatCrewMoney(alloc.estimatedTotalFee, alloc.currency)}
+                      </strong>
                       <small>
-                        {alloc.units} × {formatCrewMoney(alloc.agreedRate, alloc.currency)}
+                        {alloc.paymentModel} · {alloc.units} ×{" "}
+                        {formatCrewMoney(alloc.agreedRate, alloc.currency)}
                       </small>
-                    </td>
-                    <td className="mono-cell">
-                      <strong>{formatCrewMoney(alloc.estimatedTotalFee, alloc.currency)}</strong>
                     </td>
                     <td>
                       <span
@@ -803,11 +807,12 @@ export function ProjectCrewAllocationSection({
                               <button
                                 type="button"
                                 className="button button-secondary crew-mini-btn"
+                                title="Mark Completed"
                                 onClick={() =>
                                   updateAllocation(alloc.id, { allocationStatus: "Completed" })
                                 }
                               >
-                                <CheckCircle2 size={12} /> Mark Completed
+                                <CheckCircle2 size={12} /> Complete
                               </button>
                             )}
                         </div>

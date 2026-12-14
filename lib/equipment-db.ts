@@ -15,7 +15,10 @@ import {
   EquipmentAuditEntry,
 } from "./equipment-types";
 
-let memoryStore: EquipmentWorkspaceState | null = null;
+const globalForEquipment = globalThis as typeof globalThis & {
+  __cmcsEquipmentStore?: EquipmentWorkspaceState;
+};
+
 let pgUnavailable = false;
 
 function isPostgresConfigured(): boolean {
@@ -36,11 +39,15 @@ function isConnectionFailure(err: unknown): boolean {
   );
 }
 
-function getMemoryStore(): EquipmentWorkspaceState {
-  if (!memoryStore) {
-    memoryStore = buildInitialEquipmentWorkspaceState();
+export function getEquipmentMemoryStore(): EquipmentWorkspaceState {
+  if (!globalForEquipment.__cmcsEquipmentStore) {
+    globalForEquipment.__cmcsEquipmentStore = buildInitialEquipmentWorkspaceState();
   }
-  return memoryStore;
+  return globalForEquipment.__cmcsEquipmentStore;
+}
+
+function getMemoryStore(): EquipmentWorkspaceState {
+  return getEquipmentMemoryStore();
 }
 
 export async function getEquipmentWorkspace(): Promise<{
@@ -354,7 +361,7 @@ export async function recordAuditEntryPg(entry: Omit<EquipmentAuditEntry, "id" |
 }
 
 export async function syncWorkspaceMutationPg(nextState: EquipmentWorkspaceState): Promise<void> {
-  memoryStore = nextState;
+  globalForEquipment.__cmcsEquipmentStore = nextState;
   if (!isPostgresConfigured()) return;
 
   let client: PoolClient | null = null;

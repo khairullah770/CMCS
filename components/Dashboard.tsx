@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   BarChart3,
@@ -20,7 +20,6 @@ import {
   ShieldCheck,
   Users,
   Wallet,
-  UserRound,
   HardDrive,
   ListTodo,
   CalendarClock,
@@ -42,11 +41,20 @@ import {
   Invoice,
   Notification,
   Project,
+  ProjectProgressStatus,
   Quotation,
   RateCardTemplate,
   Role,
   User,
 } from "../lib/types";
+import {
+  CatalogResourceOption,
+  ProjectActivityRecord,
+  ProjectDocumentRecord,
+  ProjectRecordBundle,
+  ProjectResourceAllocation,
+  ResourceConflictItem,
+} from "../lib/project-types";
 import {
   defaultNotifications,
   notificationStorageKey,
@@ -80,6 +88,7 @@ import { AdministrationEmployeePage } from "./employees/AdministrationEmployeePa
 import { OperationsTasksPage } from "./operations/OperationsTasksPage";
 import { FinanceDashboard } from "./finance/FinanceDashboard";
 import { ProductionPage, ProjectCreationView } from "./production/ProductionPage";
+import { ProjectWorkspaceSubmitResult } from "./production/ProjectWorkspace";
 import { ProjectCrewAllocationSection } from "./production/ProjectCrewAllocationSection";
 import { RateCardPage } from "./production/RateCardPage";
 import { AdministrationPage } from "./administration/AdministrationPage";
@@ -91,6 +100,7 @@ import { StaffManagementPage } from "./staff/StaffManagementPage";
 import { ServicesManagementPage } from "./services/ServicesManagementPage";
 import { RemindersPage } from "./reminders/RemindersPage";
 import { buildInitialServicesWorkspaceState } from "../lib/services-seed";
+import { safeParseJson } from "../lib/safe-json";
 
 const nav = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -140,8 +150,8 @@ const financeNav = [
   { label: "Payments", icon: Wallet },
   { label: "Expenses", icon: ClipboardCheck },
   { label: "Salaries", icon: DollarSign },
-  { label: "Equipment Rental", icon: Package },
-  { label: "Freelancer & Crew Payments", icon: UserCheck },
+  { label: "External Supplier Payables", icon: Package },
+  { label: "Freelancer & Crew Payables", icon: UserCheck },
   { label: "Production", icon: ClipboardList },
   { label: "Documents", icon: FileText },
   { label: "Reports", icon: BarChart3 },
@@ -280,6 +290,35 @@ function ResourcesWorkspaceTabs({
   );
 }
 
+function bundleToQuotation(bundle: ProjectRecordBundle, actorName: string): Quotation {
+  const { project, allocations } = bundle;
+  return {
+    id: project.quotationId ?? `QTN-${project.id.replace("PRJ-", "")}`,
+    projectId: project.id,
+    project: project.name,
+    vendor: project.client,
+    amount: project.sellingAmount ?? project.budget ?? 0,
+    submittedBy: project.owner || actorName,
+    submitted: project.createdAt ?? project.start,
+    status: project.approvalStatus ?? "Draft",
+    contactPerson: project.clientContactPerson,
+    paymentTerm: project.paymentTerms ?? "30 days",
+    validity: project.validity ?? "One Month",
+    notes: project.financialNotes,
+    items: allocations.map((line, index) => ({
+      id: line.id,
+      itemNo: String(index + 1),
+      category: line.resourceType,
+      subcategory: line.assignedFunction,
+      description: `${line.resourceLabel} (${line.startDateTime.slice(0, 10)} to ${line.endDateTime.slice(0, 10)})`,
+      quantity: line.quantity,
+      days: 1,
+      unitPrice: line.sellingRate,
+      taxRate: line.taxPercent ?? project.taxPercent ?? 0,
+    })),
+  };
+}
+
 export function Dashboard({
   user,
   onLogout,
@@ -291,6 +330,50 @@ export function Dashboard({
     (Object.keys(users) as Role[]).find(
       (key) => users[key].email === user.email,
     ) ?? "employee";
+  const [projects, setProjects] = useState<Project[]>(projectsSeed);
+  const [toast, setToast] = useState("");
+
+  const notify = useCallback((text: string) => {
+    setToast(text);
+    window.setTimeout(() => setToast(""), 2800);
+  }, []);
+
+  return (
+    <EquipmentProvider role={role} actorName={user.name} projects={projects} onNotify={notify}>
+      <CrewProvider role={role} actorName={user.name} onNotify={notify}>
+        <DashboardContent
+          user={user}
+          role={role}
+          projects={projects}
+          setProjects={setProjects}
+          toast={toast}
+          notify={notify}
+          onLogout={onLogout}
+        />
+      </CrewProvider>
+    </EquipmentProvider>
+  );
+}
+
+function DashboardContent({
+  user,
+  role,
+  projects,
+  setProjects,
+  toast,
+  notify,
+  onLogout,
+}: {
+  user: User;
+  role: Role;
+  projects: Project[];
+  setProjects: React.Dispatch<React.SetStateAction<Project[]>>;
+  toast: string;
+  notify: (text: string) => void;
+  onLogout: () => void;
+}) {
+  const { refreshWorkspace: refreshEquipmentWorkspace } = useEquipmentWorkspace();
+  const { refreshWorkspace: refreshCrewWorkspace } = useCrewWorkspace();
 
   const isCeo = role === "ceo";
   const isHoo = role === "hoo";
@@ -310,8 +393,11 @@ export function Dashboard({
   const [showProjectWorkspace, setShowProjectWorkspace] = useState(false);
   const [projectSubTab, setProjectSubTab] = useState<"directory" | "crew">("directory");
   const [resourceTab, setResourceTab] = useState<ResourceTab>("Equipment");
-  const [projects, setProjects] = useState<Project[]>(projectsSeed);
   const [clients, setClients] = useState<Client[]>(clientsSeed);
+  const [projectAllocations, setProjectAllocations] = useState<ProjectResourceAllocation[]>([]);
+  const [projectDocuments, setProjectDocuments] = useState<ProjectDocumentRecord[]>([]);
+  const [projectActivityLogs, setProjectActivityLogs] = useState<ProjectActivityRecord[]>([]);
+  const [resourceCatalog, setResourceCatalog] = useState<CatalogResourceOption[]>([]);
   const [customFilter, setCustomFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [dialog, setDialog] = useState<"new" | null>(null);
@@ -332,8 +418,78 @@ export function Dashboard({
   const [quotationApprovals, setQuotationApprovals] = useState<
     Record<string, { status: string; comment: string }>
   >({});
-  const [toast, setToast] = useState("");
   const [mobile, setMobile] = useState(false);
+
+  const loadProjectsWorkspace = useCallback(async () => {
+    try {
+      const res = await fetch("/api/projects", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await safeParseJson<{
+        success?: boolean;
+        data?: {
+          projects?: Project[];
+          allocations?: ProjectResourceAllocation[];
+          documents?: ProjectDocumentRecord[];
+          activityLogs?: ProjectActivityRecord[];
+          resourceCatalog?: CatalogResourceOption[];
+          clients?: Client[];
+        };
+      }>(res);
+      if (!json?.success || !json.data) return;
+
+      const nextProjects = json.data.projects ?? [];
+      if (nextProjects.length > 0) {
+        setProjects(nextProjects);
+        setSelected((prev) =>
+          prev ? nextProjects.find((p) => p.id === prev.id) ?? prev : null,
+        );
+        setApprovals((prev) => {
+          const next = { ...prev };
+          for (const p of nextProjects) {
+            if (p.approvalStatus === "Under Review" && !next[p.id]) {
+              next[p.id] = { status: "Pending approval", comment: "" };
+            } else if (p.approvalStatus === "Approved") {
+              next[p.id] = { status: "Approved", comment: next[p.id]?.comment ?? "" };
+            } else if (p.approvalStatus === "Rejected") {
+              next[p.id] = { status: "Rejected", comment: next[p.id]?.comment ?? "" };
+            } else if (p.approvalStatus === "Changes Requested") {
+              next[p.id] = {
+                status: "Changes Requested",
+                comment: p.revisionComments?.[0] ?? next[p.id]?.comment ?? "",
+              };
+            }
+          }
+          return next;
+        });
+      }
+      if (Array.isArray(json.data.allocations)) {
+        setProjectAllocations(json.data.allocations);
+      }
+      if (Array.isArray(json.data.documents)) {
+        setProjectDocuments(json.data.documents);
+      }
+      if (Array.isArray(json.data.activityLogs)) {
+        setProjectActivityLogs(json.data.activityLogs);
+      }
+      if (Array.isArray(json.data.resourceCatalog)) {
+        setResourceCatalog(json.data.resourceCatalog);
+      }
+      if (Array.isArray(json.data.clients) && json.data.clients.length > 0) {
+        setClients(json.data.clients);
+        window.localStorage.setItem("cmcs-clients", JSON.stringify(json.data.clients));
+      }
+    } catch (error) {
+      console.error("Failed to load projects workspace:", error);
+    }
+  }, [setProjects]);
+
+  const refreshAllProjectData = useCallback(async () => {
+    await Promise.all([
+      loadProjectsWorkspace(),
+      refreshCrewWorkspace(),
+      refreshEquipmentWorkspace(),
+    ]);
+  }, [loadProjectsWorkspace, refreshCrewWorkspace, refreshEquipmentWorkspace]);
 
   useEffect(() => {
     setNotifications([...defaultNotifications, ...readNotifications()]);
@@ -368,7 +524,8 @@ export function Dashboard({
         window.localStorage.removeItem("cmcs-clients");
       }
     }
-  }, []);
+    void loadProjectsWorkspace();
+  }, [loadProjectsWorkspace]);
 
   const filtered = useMemo(
     () =>
@@ -383,11 +540,6 @@ export function Dashboard({
       ),
     [projects, customFilter, search],
   );
-
-  function notify(text: string) {
-    setToast(text);
-    window.setTimeout(() => setToast(""), 2600);
-  }
 
   function persistClients(nextClients: Client[]) {
     setClients(nextClients);
@@ -438,6 +590,22 @@ export function Dashboard({
     return `CLT-${year}-${String(nextNumber).padStart(4, "0")}`;
   }
 
+  function syncClientToServer(client: Client) {
+    void fetch("/api/clients", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-cmcs-role": role,
+        "x-cmcs-actor": user.name,
+      },
+      body: JSON.stringify(client),
+    })
+      .then(() => loadProjectsWorkspace())
+      .catch(() => {
+        // Local storage copy already saved
+      });
+  }
+
   function saveClient(client: Client) {
     if (!isCeo && !isHoo) {
       return { ok: false, message: "Only the CEO and Head of Operations can manage clients." };
@@ -462,6 +630,7 @@ export function Dashboard({
         ? clients.map((existing) => (existing.id === savedClient.id ? savedClient : existing))
         : [savedClient, ...clients],
     );
+    syncClientToServer(savedClient);
     return { ok: true };
   }
 
@@ -494,7 +663,44 @@ export function Dashboard({
       createdAt: new Date().toISOString().slice(0, 10),
     };
     persistClients([client, ...clients]);
+    syncClientToServer(client);
     return client;
+  }
+
+  async function createQuickClientFromWorkspace(
+    clientInput: Omit<Client, "id" | "createdAt">,
+  ): Promise<Client | null> {
+    if (!isCeo && !isHoo && !isProduction && !isAdministrator) {
+      notify("Your role cannot create CRM clients.");
+      return null;
+    }
+    try {
+      const res = await fetch("/api/clients", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-cmcs-role": role,
+          "x-cmcs-actor": user.name,
+        },
+        body: JSON.stringify(clientInput),
+      });
+      const json = await safeParseJson<{
+        success?: boolean;
+        error?: string;
+        data?: Client;
+      }>(res);
+      if (!res.ok || !json?.success || !json.data) {
+        notify(json?.error || "Could not create CRM client.");
+        return null;
+      }
+      const created = json.data;
+      persistClients([created, ...clients.filter((c) => c.id !== created.id)]);
+      notify(`CRM client "${created.name}" registered.`);
+      return created;
+    } catch {
+      notify("Failed to register CRM client.");
+      return null;
+    }
   }
 
   function addNotification(notification: Omit<Notification, "id" | "time">) {
@@ -558,88 +764,236 @@ export function Dashboard({
     notify("Project saved successfully");
   }
 
-  function submitProductionProject(project: Project, quotation: Quotation) {
-    setProjects((current) => [
-      project,
-      ...current.filter((item) => item.id !== project.id),
-    ]);
-    setCreatedQuotations((current) => [
-      quotation,
-      ...current.filter(
-        (item) => item.id !== quotation.id && item.projectId !== quotation.projectId,
-      ),
-    ]);
-    setApprovals((current) => ({
-      ...current,
-      [project.id]: { status: "Pending approval", comment: "" },
-    }));
-    addNotification({
-      title: "Project and quotation submitted",
-      detail: `${project.id} and ${quotation.id} are linked and under review.`,
-      kind: "Project approval",
-      recipient: "ceo",
-    });
-  }
-
-  function updateProductionProject(project: Project, quotation: Quotation) {
-    setProjects((current) =>
-      current.map((item) => (item.id === project.id ? project : item)),
-    );
-    setCreatedQuotations((current) => [
-      quotation,
-      ...current.filter(
-        (item) => item.id !== quotation.id && item.projectId !== quotation.projectId,
-      ),
-    ]);
-    setWorkspaceEdit(null);
-    setShowProjectWorkspace(false);
-    notify(`${project.id} and ${quotation.id} updated without creating duplicates`);
-  }
-
-  function updateApproval(project: Project, status: Approval, comment: string) {
-    const nextApprovalStatus =
-      status === "Pending approval" ? "Under Review" : status;
-    setApprovals((current) => ({
-      ...current,
-      [project.id]: { status, comment },
-    }));
-    setProjects((current) =>
-      current.map((item) =>
-        item.id === project.id
-          ? {
-              ...item,
-              approvalStatus: nextApprovalStatus,
-              progressStatus:
-                status === "Approved"
-                  ? item.progressStatus ?? "Upcoming"
-                  : item.progressStatus,
-              status: status === "Approved"
-                ? item.progressStatus ?? "Upcoming"
-                : status === "Rejected"
-                  ? "Rejected"
-                  : item.status,
-              revisionComments:
-                status === "Changes Requested"
-                  ? [...(item.revisionComments ?? []), comment].filter(Boolean)
-                  : item.revisionComments,
-              submissionHistory: [
-                ...(item.submissionHistory ?? []),
-                { date: new Date().toISOString().slice(0, 10), status: nextApprovalStatus, actor: user.name },
-              ],
-            }
-          : item,
-      ),
-    );
-    if (status === "Approved" || status === "Rejected" || status === "Changes Requested") {
-      addNotification({
-        title: `Project ${status.toLowerCase()}`,
-        detail: `${project.name} was ${status.toLowerCase()} by the CEO.`,
-        kind: "Project update",
-        recipient: "hoo",
+  async function saveProjectBundle(
+    payload: Record<string, unknown>,
+    mode: "save_draft" | "submit" | "update",
+  ): Promise<ProjectWorkspaceSubmitResult> {
+    try {
+      const res = await fetch("/api/projects", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-cmcs-role": role,
+          "x-cmcs-actor": user.name,
+        },
+        body: JSON.stringify(payload),
       });
+      const json = await safeParseJson<{
+        success?: boolean;
+        error?: string;
+        details?: ResourceConflictItem[];
+        data?: ProjectRecordBundle;
+      }>(res);
+      if (!res.ok || !json?.success || !json.data) {
+        const message = json?.error || "Could not save project.";
+        notify(message);
+        return {
+          ok: false,
+          error: message,
+          conflicts: Array.isArray(json?.details) ? json.details : undefined,
+        };
+      }
+
+      const bundle = json.data;
+      const linkedQuotation = bundleToQuotation(bundle, user.name);
+      setCreatedQuotations((current) => [
+        linkedQuotation,
+        ...current.filter(
+          (item) =>
+            item.id !== linkedQuotation.id &&
+            item.projectId !== linkedQuotation.projectId,
+        ),
+      ]);
+
+      if (mode === "submit") {
+        setApprovals((current) => ({
+          ...current,
+          [bundle.project.id]: { status: "Pending approval", comment: "" },
+        }));
+        addNotification({
+          title: "Project and quotation submitted",
+          detail: `${bundle.project.id} (${bundle.project.name}) is under review with provisional resource holds.`,
+          kind: "Project approval",
+          recipient: "ceo",
+        });
+      }
+
+      await refreshAllProjectData();
+
+      if (mode === "save_draft") {
+        setWorkspaceEdit({ project: bundle.project, quotation: linkedQuotation });
+        notify(`Draft ${bundle.project.id} saved without holding resource capacity.`);
+      } else if (mode === "submit") {
+        setWorkspaceEdit(null);
+        setShowProjectWorkspace(false);
+        notify(`${bundle.project.id} submitted with provisional resource holds.`);
+      } else {
+        setWorkspaceEdit(null);
+        setShowProjectWorkspace(false);
+        notify(`${bundle.project.id} and ${linkedQuotation.id} updated.`);
+      }
+      return { ok: true, bundle };
+    } catch {
+      const msg = "Failed to connect to Projects API.";
+      notify(msg);
+      return { ok: false, error: msg };
     }
-    setSelected(null);
-    notify(`Project ${status.toLowerCase()}.`);
+  }
+
+  async function deleteProjectFromWorkspace(
+    projectId: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        method: "DELETE",
+        headers: {
+          "x-cmcs-role": role,
+          "x-cmcs-actor": user.name,
+        },
+      });
+      const json = await safeParseJson<{ success?: boolean; error?: string }>(res);
+      if (!res.ok || !json?.success) {
+        const error = json?.error || "Could not delete project.";
+        notify(error);
+        return { ok: false, error };
+      }
+      await refreshAllProjectData();
+      setWorkspaceEdit(null);
+      setShowProjectWorkspace(false);
+      notify(`Project ${projectId} deleted.`);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Failed to delete project." };
+    }
+  }
+
+  async function updateApproval(project: Project, status: Approval, comment: string) {
+    const action =
+      status === "Approved"
+        ? "approve"
+        : status === "Rejected"
+          ? "reject"
+          : status === "Changes Requested"
+            ? "request_changes"
+            : "submit";
+
+    try {
+      const res = await fetch(`/api/projects/${project.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-cmcs-role": role,
+          "x-cmcs-actor": user.name,
+        },
+        body: JSON.stringify(
+          action === "submit"
+            ? { action: "submit" }
+            : { action, comment: comment.trim() },
+        ),
+      });
+      const json = await safeParseJson<{
+        success?: boolean;
+        error?: string;
+        data?: ProjectRecordBundle;
+      }>(res);
+
+      if (!res.ok || !json?.success || !json.data) {
+        notify(json?.error || "Could not update project approval workflow.");
+        return;
+      }
+
+      const bundle = json.data;
+      const linkedQuotation = bundleToQuotation(bundle, user.name);
+      setCreatedQuotations((current) => [
+        linkedQuotation,
+        ...current.filter(
+          (item) =>
+            item.id !== linkedQuotation.id &&
+            item.projectId !== linkedQuotation.projectId,
+        ),
+      ]);
+      setApprovals((current) => ({
+        ...current,
+        [project.id]: { status, comment },
+      }));
+
+      await refreshAllProjectData();
+
+      if (status === "Approved" || status === "Rejected" || status === "Changes Requested") {
+        addNotification({
+          title: `Project ${status.toLowerCase()}`,
+          detail: `${project.name} was ${status.toLowerCase()} by ${user.name}.`,
+          kind: "Project update",
+          recipient: "hoo",
+        });
+      }
+      setSelected(null);
+      notify(`Project ${status.toLowerCase()}.`);
+    } catch {
+      notify("Failed to reach server for project approval update.");
+    }
+  }
+
+  async function updateProjectExecution(
+    projectId: string,
+    status: ProjectProgressStatus,
+    progress: number,
+  ) {
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-cmcs-role": role,
+          "x-cmcs-actor": user.name,
+        },
+        body: JSON.stringify({
+          action: "update_execution",
+          status,
+          progress,
+        }),
+      });
+      const json = await safeParseJson<{ success?: boolean; error?: string }>(res);
+      if (!res.ok || !json?.success) {
+        notify(json?.error || "Could not update execution progress.");
+        return;
+      }
+      await refreshAllProjectData();
+      notify(`Execution stage updated to ${status} (${progress}%).`);
+    } catch {
+      notify("Failed to update execution stage.");
+    }
+  }
+
+  async function addProjectDocumentHandler(
+    projectId: string,
+    doc: { title: string; documentType: string; fileRef: string },
+  ): Promise<boolean> {
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-cmcs-role": role,
+          "x-cmcs-actor": user.name,
+        },
+        body: JSON.stringify({
+          action: "add_document",
+          ...doc,
+        }),
+      });
+      const json = await safeParseJson<{ success?: boolean; error?: string }>(res);
+      if (!res.ok || !json?.success) {
+        notify(json?.error || "Could not attach project document.");
+        return false;
+      }
+      await refreshAllProjectData();
+      notify(`Document "${doc.title}" attached.`);
+      return true;
+    } catch {
+      notify("Failed to attach project document.");
+      return false;
+    }
   }
 
   function updateQuotation(id: string, status: string, comment: string) {
@@ -722,8 +1076,6 @@ export function Dashboard({
   }
 
   return (
-    <EquipmentProvider role={role} actorName={user.name} projects={projects} onNotify={notify}>
-      <CrewProvider role={role} actorName={user.name} onNotify={notify}>
       <div className={"app-shell is-visible " + (isHoo ? "heo-shell" : "")}>
       <a className="skip-link" href="#main-content">
         Skip to content
@@ -979,10 +1331,11 @@ export function Dashboard({
           {active === "Salaries" && (
             <SalariesPage projects={projects} onNotify={notify} />
           )}
-          {active === "Equipment Rental" && (
+          {(active === "Equipment Rental" || active === "External Supplier Payables") && (
             <EquipmentRentalPage projects={projects} onNotify={notify} />
           )}
-          {active === "Freelancer & Crew Payments" && (
+          {(active === "Freelancer & Crew Payments" ||
+            active === "Freelancer & Crew Payables") && (
             <CrewPaymentsPage projects={projects} onNotify={notify} />
           )}
           {isTechnical && active !== "Dashboard" && active !== "Clients" && (
@@ -1130,16 +1483,29 @@ export function Dashboard({
                     {showProjectWorkspace ? (
                       <ProjectCreationView
                         projects={projects}
+                        clients={clients}
                         user={user}
+                        role={role}
                         project={workspaceEdit?.project}
                         quotation={workspaceEdit?.quotation}
+                        existingAllocations={
+                          workspaceEdit
+                            ? projectAllocations.filter(
+                                (a) => a.projectId === workspaceEdit.project.id,
+                              )
+                            : undefined
+                        }
+                        resourceCatalog={resourceCatalog}
+                        rateCardTemplates={rateCardTemplates}
                         onBack={() => {
                           setWorkspaceEdit(null);
                           setShowProjectWorkspace(false);
                         }}
                         onNotify={notify}
-                        onSubmitProject={submitProductionProject}
-                        onUpdateProject={updateProductionProject}
+                        onCreateClient={createQuickClientFromWorkspace}
+                        onSaveProjectBundle={saveProjectBundle}
+                        onDeleteProject={deleteProjectFromWorkspace}
+                        onRefreshResources={refreshAllProjectData}
                       />
                     ) : (
                     <>
@@ -1166,20 +1532,23 @@ export function Dashboard({
                     <div className="resource-subview-bar">
                       <div>
                         <h2>Projects</h2>
-                        <p>Active project submissions, approvals, and production schedules.</p>
+                        <p>Active project submissions, resource holds, approvals, and production schedules.</p>
                       </div>
                       {!(isCeo || isFinance) && (
                         <button
                           type="button"
                           className="button button-primary"
-                          onClick={() =>
-                            isHoo
-                              ? setShowProjectWorkspace(true)
-                              : setDialog("new")
-                          }
+                          onClick={() => {
+                            if (isHoo || isProduction || isAdministrator) {
+                              setWorkspaceEdit(null);
+                              setShowProjectWorkspace(true);
+                            } else {
+                              setDialog("new");
+                            }
+                          }}
                         >
                           <Plus size={16} />
-                          {isHoo ? "Create project" : "New project"}
+                          Create project
                         </button>
                       )}
                     </div>
@@ -1191,6 +1560,7 @@ export function Dashboard({
                           onChange={(e) => setCustomFilter(e.target.value)}
                         >
                           <option value="All">All projects</option>
+                          <option value="Draft">Draft</option>
                           <option value="Under Review">Under review</option>
                           <option value="Approved">Approved</option>
                           <option value="Changes Requested">Changes requested</option>
@@ -1208,7 +1578,23 @@ export function Dashboard({
                     </div>
                     <div className="panel">
                       {filtered.length ? (
-                        <ProjectTable projects={filtered} onSelect={setSelected} />
+                        <ProjectTable
+                          projects={filtered}
+                          allocations={projectAllocations}
+                          quotations={[...createdQuotations, ...quotationSeed]}
+                          onSelect={setSelected}
+                          onEdit={
+                            !(isCeo || isFinance)
+                              ? (proj) => {
+                                  const linkedQuote = [...createdQuotations, ...quotationSeed].find(
+                                    (q) => q.projectId === proj.id,
+                                  );
+                                  setWorkspaceEdit({ project: proj, quotation: linkedQuote });
+                                  setShowProjectWorkspace(true);
+                                }
+                              : undefined
+                          }
+                        />
                       ) : (
                         <div className="empty-state">
                           <Search size={30} />
@@ -1308,14 +1694,31 @@ export function Dashboard({
       {selected && (
         <ProjectDetailModal
           selected={selected}
+          allocations={projectAllocations}
+          documents={projectDocuments}
+          activityLogs={projectActivityLogs}
           isCeo={isCeo}
           isHoo={isHoo}
           approval={approvals[selected.id]}
           onClose={() => setSelected(null)}
           isFinance={isFinance}
           invoice={invoiceSeed.find((invoice) => invoice.projectId === selected.id)}
-          quotation={
-            quotationSeed.find((quotation) => quotation.projectId === selected.id)
+          quotation={[...createdQuotations, ...quotationSeed].find(
+            (quotation) => quotation.projectId === selected.id,
+          )}
+          onEditProject={
+            !(isCeo || isFinance)
+              ? (proj) => {
+                  const linkedQuote = [...createdQuotations, ...quotationSeed].find(
+                    (q) => q.projectId === proj.id,
+                  );
+                  setSelected(null);
+                  setWorkspaceEdit({ project: proj, quotation: linkedQuote });
+                  setProductionView("Projects");
+                  setActive("Production");
+                  setShowProjectWorkspace(true);
+                }
+              : undefined
           }
           onQuotationAction={() => {
             setSelected(null);
@@ -1332,17 +1735,16 @@ export function Dashboard({
           onResubmit={
             isHoo && selected.approvalStatus === "Changes Requested"
               ? () => {
-                  updateApproval(selected, "Pending approval", "");
-                  setSelected(null);
+                  void updateApproval(selected, "Pending approval", "");
                 }
               : undefined
           }
           onApprovalSubmit={updateApproval}
+          onUpdateExecution={updateProjectExecution}
+          onAddDocument={addProjectDocumentHandler}
         />
       )}
       {toast && <div className="toast">{toast}</div>}
       </div>
-      </CrewProvider>
-    </EquipmentProvider>
   );
 }

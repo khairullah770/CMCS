@@ -26,6 +26,11 @@ import {
   ProjectCrewAllocation,
   StaffFinancialSummary,
 } from "../crew-types";
+import {
+  CrewMemberFinancialHistorySummary,
+  CrewPayableCommitment,
+  FinancePayablesAuditEntry,
+} from "../finance-payables-types";
 import { buildInitialCrewWorkspaceState } from "../crew-seed";
 import { calculateStaffFinancialSummary } from "../crew-logic";
 import { Role } from "../types";
@@ -122,6 +127,9 @@ export interface CrewContextValue {
   allocations: ProjectCrewAllocation[];
   payments: CrewPaymentRecord[];
   auditLogs: CrewAuditEntry[];
+  crewCommitments: CrewPayableCommitment[];
+  crewFinancialHistory: CrewMemberFinancialHistorySummary[];
+  crewPayableAuditLogs: FinancePayablesAuditEntry[];
   isLoading: boolean;
   dataSource: "postgres" | "workspace-store";
   role: Role;
@@ -178,6 +186,13 @@ export function CrewProvider({
   const [workspace, setWorkspace] = useState<CrewWorkspacePayload>(() =>
     buildInitialCrewWorkspaceState(),
   );
+  const [crewCommitments, setCrewCommitments] = useState<CrewPayableCommitment[]>([]);
+  const [crewFinancialHistory, setCrewFinancialHistory] = useState<
+    CrewMemberFinancialHistorySummary[]
+  >([]);
+  const [crewPayableAuditLogs, setCrewPayableAuditLogs] = useState<
+    FinancePayablesAuditEntry[]
+  >([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dataSource, setDataSource] = useState<"postgres" | "workspace-store">("workspace-store");
 
@@ -201,24 +216,43 @@ export function CrewProvider({
 
   const refreshWorkspace = useCallback(async () => {
     try {
-      const res = await fetch("/api/crew/staff", {
-        headers: authHeaders(),
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const json = await safeParseJson<{
-        success?: boolean;
-        source?: "postgres" | "workspace-store";
-        data?: CrewWorkspacePayload;
-      }>(res);
-      if (json?.success && json.data) {
-        setWorkspace({
-          staff: json.data.staff ?? [],
-          allocations: json.data.allocations ?? [],
-          payments: json.data.payments ?? [],
-          auditLogs: json.data.auditLogs ?? [],
-        });
-        if (json.source) setDataSource(json.source);
+      const headers = authHeaders();
+      const [staffRes, payablesRes] = await Promise.all([
+        fetch("/api/crew/staff", { headers, cache: "no-store" }),
+        fetch("/api/finance/crew-payables", { headers, cache: "no-store" }),
+      ]);
+
+      if (staffRes.ok) {
+        const json = await safeParseJson<{
+          success?: boolean;
+          source?: "postgres" | "workspace-store";
+          data?: CrewWorkspacePayload;
+        }>(staffRes);
+        if (json?.success && json.data) {
+          setWorkspace({
+            staff: json.data.staff ?? [],
+            allocations: json.data.allocations ?? [],
+            payments: json.data.payments ?? [],
+            auditLogs: json.data.auditLogs ?? [],
+          });
+          if (json.source) setDataSource(json.source);
+        }
+      }
+
+      if (payablesRes.ok) {
+        const pJson = await safeParseJson<{
+          success?: boolean;
+          data?: {
+            commitments?: CrewPayableCommitment[];
+            auditLogs?: FinancePayablesAuditEntry[];
+          };
+          crewFinancialHistory?: CrewMemberFinancialHistorySummary[];
+        }>(payablesRes);
+        if (pJson?.success && pJson.data) {
+          setCrewCommitments(pJson.data.commitments ?? []);
+          setCrewPayableAuditLogs(pJson.data.auditLogs ?? []);
+          setCrewFinancialHistory(pJson.crewFinancialHistory ?? []);
+        }
       }
     } catch {
       // Keep current workspace if network request fails transiently
@@ -494,6 +528,9 @@ export function CrewProvider({
       allocations: workspace.allocations,
       payments: workspace.payments,
       auditLogs: workspace.auditLogs,
+      crewCommitments,
+      crewFinancialHistory,
+      crewPayableAuditLogs,
       isLoading,
       dataSource,
       role,
@@ -525,6 +562,9 @@ export function CrewProvider({
       actorName,
       checkAllocationConflict,
       createAllocation,
+      crewCommitments,
+      crewFinancialHistory,
+      crewPayableAuditLogs,
       dataSource,
       deleteStaff,
       getStaffFinancialSummary,

@@ -1074,73 +1074,71 @@ export function StaffManagementPage({ embedded = false }: { embedded?: boolean }
                   </strong>
                 </div>
                 {selectedAllocations.length > 0 ? (
-                  <div className="crew-history-table-wrap">
-                    <table className="crew-history-table">
-                      <thead>
-                        <tr>
-                          <th>Code</th>
-                          <th>Project</th>
-                          <th>Responsibility</th>
-                          <th>Dates</th>
-                          <th>Model & Rate</th>
-                          <th>Agreed Fee</th>
-                          <th>Allocation</th>
-                          <th>Finance</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selectedAllocations.map((alloc) => {
-                          const linkedPay = selectedPayments.filter(
-                            (p) =>
-                              p.allocationId === alloc.id &&
-                              p.approvalStatus !== "Rejected" &&
-                              p.verificationStatus !== "Rejected",
-                          );
-                          const paidSummary =
-                            linkedPay.length === 0
-                              ? "Not Billed"
-                              : linkedPay.every((p) => p.paymentStatus === "Paid")
-                                ? "Paid"
-                                : linkedPay.some((p) => p.paidAmount > 0)
-                                  ? "Partially Paid"
-                                  : linkedPay.some((p) => p.approvalStatus === "Approved")
-                                    ? "Approved (Unpaid)"
-                                    : "In Review";
-                          return (
-                            <tr key={alloc.id}>
-                              <td className="mono-cell">{alloc.allocationCode}</td>
-                              <td>
-                                <strong>{alloc.projectName}</strong>
-                                <small>{alloc.projectId}</small>
-                              </td>
-                              <td>{alloc.responsibility}</td>
-                              <td className="mono-cell">
+                  <div className="crew-history-cards">
+                    {selectedAllocations.map((alloc) => {
+                      const linkedPay = selectedPayments.filter(
+                        (p) =>
+                          p.allocationId === alloc.id &&
+                          p.approvalStatus !== "Rejected" &&
+                          p.verificationStatus !== "Rejected",
+                      );
+                      const paidSummary =
+                        linkedPay.length === 0
+                          ? "Not Billed"
+                          : linkedPay.every((p) => p.paymentStatus === "Paid")
+                            ? "Paid"
+                            : linkedPay.some((p) => p.paidAmount > 0)
+                              ? "Partially Paid"
+                              : linkedPay.some((p) => p.approvalStatus === "Approved")
+                                ? "Approved (Unpaid)"
+                                : "In Review";
+                      const paidSlug = paidSummary.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+                      return (
+                        <article key={alloc.id} className="crew-history-card">
+                          <div className="crew-history-card-top">
+                            <div className="crew-history-card-title">
+                              <div className="crew-history-card-code-row">
+                                <span className="crew-history-code">{alloc.allocationCode}</span>
+                                <span className="crew-history-project-id">{alloc.projectId}</span>
+                              </div>
+                              <strong>{alloc.projectName}</strong>
+                              <p>{alloc.responsibility}</p>
+                            </div>
+                            <div className="crew-history-card-badges">
+                              <span
+                                className={`crew-pill is-${alloc.allocationStatus.toLowerCase().replace(/\s+/g, "-")}`}
+                              >
+                                {alloc.allocationStatus}
+                              </span>
+                              <span className={`crew-pill crew-finance-pill is-fin-${paidSlug}`}>
+                                Finance: {paidSummary}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="crew-history-card-meta">
+                            <div>
+                              <small>Dates</small>
+                              <strong className="mono-cell">
                                 {alloc.startDate} → {alloc.endDate}
-                              </td>
-                              <td>
-                                {alloc.paymentModel}
-                                <small>
-                                  {alloc.units} × {formatCrewMoney(alloc.agreedRate, alloc.currency)}
-                                </small>
-                              </td>
-                              <td className="mono-cell">
-                                <strong>{formatCrewMoney(alloc.estimatedTotalFee, alloc.currency)}</strong>
-                              </td>
-                              <td>
-                                <span
-                                  className={`crew-pill is-${alloc.allocationStatus.toLowerCase().replace(/\s+/g, "-")}`}
-                                >
-                                  {alloc.allocationStatus}
-                                </span>
-                              </td>
-                              <td>
-                                <span className="crew-finance-tag">{paidSummary}</span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                              </strong>
+                            </div>
+                            <div>
+                              <small>Model &amp; Rate</small>
+                              <strong>
+                                {alloc.paymentModel} · {alloc.units} ×{" "}
+                                {formatCrewMoney(alloc.agreedRate, alloc.currency)}
+                              </strong>
+                            </div>
+                            <div>
+                              <small>Agreed Fee</small>
+                              <strong className="mono-cell">
+                                {formatCrewMoney(alloc.estimatedTotalFee, alloc.currency)}
+                              </strong>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="crew-muted-note">

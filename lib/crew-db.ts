@@ -10,6 +10,9 @@ import {
   deriveNextSequentialCode,
   isAllocationEligibleForFinance,
 } from "./crew-logic";
+import { recalculateCrewCommitment } from "./finance-payables-logic";
+import type { FinancePayablesWorkspaceState } from "./finance-payables-types";
+import type { ProjectsWorkspaceState } from "./project-types";
 import {
   CrewAllocationStatus,
   CrewAuditEntry,
@@ -41,7 +44,21 @@ export class CrewDomainError extends Error {
   }
 }
 
-let memoryStore: CrewWorkspacePayload | null = null;
+const globalForCrew = globalThis as typeof globalThis & {
+  __cmcsCrewStore?: CrewWorkspacePayload;
+  __cmcsFinancePayablesStore?: FinancePayablesWorkspaceState;
+  __cmcsProjectsStore?: ProjectsWorkspaceState;
+};
+
+function syncLinkedCrewCommitmentsMemory(payments: CrewPaymentRecord[]) {
+  const payables = globalForCrew.__cmcsFinancePayablesStore;
+  if (!payables?.crewCommitments) return;
+  payables.crewCommitments = payables.crewCommitments.map((c) =>
+    recalculateCrewCommitment(c, payments),
+  );
+  payables.updatedAt = new Date().toISOString();
+}
+
 let pgUnavailable = false;
 let pgSeedAttempted = false;
 
@@ -65,11 +82,15 @@ function isConnectionFailure(err: unknown): boolean {
   );
 }
 
-function getMemoryStore(): CrewWorkspacePayload {
-  if (!memoryStore) {
-    memoryStore = buildInitialCrewWorkspaceState();
+export function getCrewMemoryStore(): CrewWorkspacePayload {
+  if (!globalForCrew.__cmcsCrewStore) {
+    globalForCrew.__cmcsCrewStore = buildInitialCrewWorkspaceState();
   }
-  return memoryStore;
+  return globalForCrew.__cmcsCrewStore;
+}
+
+function getMemoryStore(): CrewWorkspacePayload {
+  return getCrewMemoryStore();
 }
 
 function todayIso(): string {
@@ -1160,11 +1181,40 @@ export async function createCrewPaymentRecord(
     throw new CrewDomainError(404, "ALLOCATION_NOT_FOUND", "Linked crew allocation not found.");
   }
 
-  if (!isAllocationEligibleForFinance(allocation)) {
+  const projectsMem = globalForCrew.__cmcsProjectsStore;
+  const linkedProject = projectsMem?.projects.find((p) => p.id === allocation.projectId);
+  if (
+    linkedProject &&
+    linkedProject.approvalStatus &&
+    linkedProject.approvalStatus !== "Approved"
+  ) {
+    throw new CrewDomainError(
+      409,
+      "UNAPPROVED_PROJECT",
+      `Project ${linkedProject.id} is "${linkedProject.approvalStatus}". Draft and unapproved projects cannot process crew payables.`,
+    );
+  }
+  if (allocation.notes.toLowerCase().includes("provisional hold")) {
+    throw new CrewDomainError(
+      409,
+      "UNAPPROVED_PROJECT",
+      `Allocation ${allocation.allocationCode} is a provisional hold on an unapproved project and cannot be billed.`,
+    );
+  }
+
+  const matchingCommitment = globalForCrew.__cmcsFinancePayablesStore?.crewCommitments.find(
+    (c) =>
+      c.commitmentStatus !== "Cancelled" &&
+      (c.crewAllocationId === allocation.id ||
+        c.projectAllocationId === allocation.id ||
+        (c.projectId === allocation.projectId && c.staffId === allocation.staffId)),
+  );
+
+  if (!isAllocationEligibleForFinance(allocation, Boolean(matchingCommitment))) {
     throw new CrewDomainError(
       409,
       "ALLOCATION_NOT_ELIGIBLE",
-      `Allocation ${allocation.allocationCode} must be marked Completed (or its project completed) before financial processing.`,
+      `Allocation ${allocation.allocationCode} must belong to an approved project commitment or be marked Completed before financial processing.`,
     );
   }
 
@@ -1206,7 +1256,12 @@ export async function createCrewPaymentRecord(
     );
   }
 
-  const codePrefix = input.recordType === "External Invoice" ? "CINV-" : "CVOU-";
+  const codePrefix =
+    input.recordType === "External Invoice"
+      ? "CINV-"
+      : input.recordType === "Advance"
+        ? "CADV-"
+        : "CVOU-";
 
   if (!isPostgresConfigured()) {
     const store = getMemoryStore();
@@ -1228,6 +1283,8 @@ export async function createCrewPaymentRecord(
       projectName: allocation.projectName,
       allocationId: allocation.id,
       allocationCode: allocation.allocationCode,
+      commitmentId: matchingCommitment?.id,
+      projectAllocationId: matchingCommitment?.projectAllocationId,
       allocationTotalFee: allocation.estimatedTotalFee,
       responsibility: allocation.responsibility,
       invoiceNumber: cleanInvoiceNumber,
@@ -1252,6 +1309,7 @@ export async function createCrewPaymentRecord(
       transactions: [],
     };
     store.payments.unshift(created);
+    syncLinkedCrewCommitmentsMemory(store.payments);
     appendAuditMemory(store, {
       entityType: "PaymentRecord",
       entityId: created.id,
@@ -1444,6 +1502,7 @@ export async function processCrewPaymentAction(
         rejectionReason: payload.reason.trim(),
         updatedAt: now,
       };
+      syncLinkedCrewCommitmentsMemory(store.payments);
       appendAuditMemory(store, {
         entityType: "PaymentRecord",
         entityId: record.id,
@@ -1528,6 +1587,7 @@ export async function processCrewPaymentAction(
         notes: payload.notes ? `${record.notes ? `${record.notes} | ` : ""}${payload.notes}` : record.notes,
         updatedAt: now,
       };
+      syncLinkedCrewCommitmentsMemory(store.payments);
       appendAuditMemory(store, {
         entityType: "PaymentRecord",
         entityId: record.id,
@@ -1636,6 +1696,7 @@ export async function processCrewPaymentAction(
       transactions: [newTx, ...record.transactions],
       updatedAt: now,
     };
+    syncLinkedCrewCommitmentsMemory(store.payments);
     appendAuditMemory(store, {
       entityType: "PaymentTransaction",
       entityId: record.id,

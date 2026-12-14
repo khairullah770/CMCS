@@ -85,7 +85,7 @@ export interface ProjectCrewAllocation {
   updatedAt: string;
 }
 
-export type CrewPaymentRecordType = "External Invoice" | "Payment Voucher";
+export type CrewPaymentRecordType = "External Invoice" | "Payment Voucher" | "Advance";
 export type CrewVerificationStatus = "Pending Verification" | "Verified" | "Rejected";
 export type CrewApprovalStatus = "Pending Approval" | "Approved" | "Rejected";
 export type CrewSettlementStatus = "Unpaid" | "Partially Paid" | "Paid";
@@ -119,6 +119,8 @@ export interface CrewPaymentRecord {
   projectName: string;
   allocationId: string;
   allocationCode: string;
+  commitmentId?: string;
+  projectAllocationId?: string;
   allocationTotalFee: number;
   responsibility: string;
   invoiceNumber: string;
