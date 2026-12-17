@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import {
   Client,
+  FlexibleCostItem,
   Project,
   Quotation,
   RateCardTemplate,
@@ -49,8 +50,10 @@ import {
 import {
   calculateProjectFinancials,
   computeAllocationLineTotals,
+  normalizeFlexibleCostItems,
   round2,
 } from "../../lib/project-logic";
+import { FlexibleCostSection } from "./FlexibleCostSection";
 import { users as systemUsers } from "../../lib/dummy-data/mock-data";
 import { rateKey } from "../../lib/rate-cards";
 import { useCrewWorkspace } from "../../lib/context/CrewContext";
@@ -352,6 +355,33 @@ export function ProjectWorkspace({
   );
   const [specialInstructions, setSpecialInstructions] = useState<string>(
     existingProject?.specialInstructions ?? "",
+  );
+  const [restDays, setRestDays] = useState<number>(existingProject?.restDays ?? 0);
+  const [internalEquipmentRestPercent, setInternalEquipmentRestPercent] = useState<number>(
+    existingProject?.internalEquipmentRestPercent ?? 0,
+  );
+  const [externalEquipmentRestPercent, setExternalEquipmentRestPercent] = useState<number>(
+    existingProject?.externalEquipmentRestPercent ?? 0,
+  );
+  const [internalEmployeesRestPercent, setInternalEmployeesRestPercent] = useState<number>(
+    existingProject?.internalEmployeesRestPercent ?? 0,
+  );
+  const [externalStaffRestPercent, setExternalStaffRestPercent] = useState<number>(
+    existingProject?.externalStaffRestPercent ?? 0,
+  );
+  const [logisticsCosts, setLogisticsCosts] = useState<FlexibleCostItem[]>(() =>
+    normalizeFlexibleCostItems(
+      existingProject?.logisticsCosts?.length
+        ? existingProject.logisticsCosts
+        : existingQuotation?.logisticsCosts,
+    ),
+  );
+  const [additionalCosts, setAdditionalCosts] = useState<FlexibleCostItem[]>(() =>
+    normalizeFlexibleCostItems(
+      existingProject?.additionalCosts?.length
+        ? existingProject.additionalCosts
+        : existingQuotation?.additionalCosts,
+    ),
   );
 
   // Availability & submission feedback
@@ -691,8 +721,18 @@ export function ProjectWorkspace({
         additionalCopyrightsSelling: copyrightsSelling,
         additionalSuppliesCost: suppliesCost,
         additionalSuppliesSelling: suppliesSelling,
+        restPeriod: {
+          restDays,
+          internalEquipmentRestPercent,
+          externalEquipmentRestPercent,
+          internalEmployeesRestPercent,
+          externalStaffRestPercent,
+        },
+        logisticsCosts,
+        additionalCosts,
       }),
     [
+      additionalCosts,
       additionalFees,
       allocations,
       copyrightsCost,
@@ -700,6 +740,12 @@ export function ProjectWorkspace({
       currency,
       discountPercent,
       exchangeRate,
+      externalEquipmentRestPercent,
+      externalStaffRestPercent,
+      internalEmployeesRestPercent,
+      internalEquipmentRestPercent,
+      logisticsCosts,
+      restDays,
       suppliesCost,
       suppliesSelling,
       taxPercent,
@@ -771,6 +817,21 @@ export function ProjectWorkspace({
       internalNotes: internalNotes.trim(),
       financialNotes: financialNotes.trim(),
       specialInstructions: specialInstructions.trim(),
+      restDays: Math.max(0, Math.floor(Number(restDays) || 0)),
+      internalEquipmentRestPercent: Math.min(100, Math.max(0, Number(internalEquipmentRestPercent) || 0)),
+      externalEquipmentRestPercent: Math.min(100, Math.max(0, Number(externalEquipmentRestPercent) || 0)),
+      internalEmployeesRestPercent: Math.min(100, Math.max(0, Number(internalEmployeesRestPercent) || 0)),
+      externalStaffRestPercent: Math.min(100, Math.max(0, Number(externalStaffRestPercent) || 0)),
+      logisticsCosts: logisticsCosts.map((item) => ({
+        id: item.id,
+        name: item.name.trim(),
+        cost: round2(Math.max(0, Number(item.cost) || 0)),
+      })),
+      additionalCosts: additionalCosts.map((item) => ({
+        id: item.id,
+        name: item.name.trim(),
+        cost: round2(Math.max(0, Number(item.cost) || 0)),
+      })),
       quotationId: existingProject?.quotationId ?? existingQuotation?.id,
       allocations: allocations.map((a) => ({
         id: a.id.startsWith("PAL-NEW-") ? undefined : a.id,
@@ -819,11 +880,18 @@ export function ProjectWorkspace({
       executionStatus,
       existingProject?.quotationId,
       existingQuotation?.id,
+      externalEquipmentRestPercent,
+      externalStaffRestPercent,
       financialNotes,
+      internalEmployeesRestPercent,
+      internalEquipmentRestPercent,
       internalNotes,
+      logisticsCosts,
+      additionalCosts,
       owner,
       paymentTerms,
       projectId,
+      restDays,
       selectedClientRecord?.name,
       specialInstructions,
       startDate,
@@ -2063,13 +2131,29 @@ export function ProjectWorkspace({
                       <tr>
                         <td>Staff ({staffCount} allocated)</td>
                         <td>{formatMoney(financials.staffCost, currency)}</td>
-                        <td>{formatMoney(financials.staffSelling, currency)}</td>
+                        <td>
+                          <strong>{formatMoney(financials.staffSelling, currency)}</strong>
+                          {financials.staffRestDeduction > 0 && (
+                            <small className="pw-fin-subnote">
+                              Orig {formatMoney(financials.originalStaffSelling, currency)} · Rest −
+                              {formatMoney(financials.staffRestDeduction, currency)}
+                            </small>
+                          )}
+                        </td>
                         <td>{formatMoney(financials.staffSelling - financials.staffCost, currency)}</td>
                       </tr>
                       <tr>
                         <td>Equipment ({equipCount} allocated)</td>
                         <td>{formatMoney(financials.equipmentCost, currency)}</td>
-                        <td>{formatMoney(financials.equipmentSelling, currency)}</td>
+                        <td>
+                          <strong>{formatMoney(financials.equipmentSelling, currency)}</strong>
+                          {financials.equipmentRestDeduction > 0 && (
+                            <small className="pw-fin-subnote">
+                              Orig {formatMoney(financials.originalEquipmentSelling, currency)} · Rest −
+                              {formatMoney(financials.equipmentRestDeduction, currency)}
+                            </small>
+                          )}
+                        </td>
                         <td>{formatMoney(financials.equipmentSelling - financials.equipmentCost, currency)}</td>
                       </tr>
                       <tr>
@@ -2091,7 +2175,197 @@ export function ProjectWorkspace({
                         <td>{formatMoney(financials.suppliesSelling - financials.suppliesCost, currency)}</td>
                       </tr>
                     </tbody>
+                    <tfoot>
+                      <tr>
+                        <td>Rollup Totals (Net of Rest Deduction)</td>
+                        <td>{formatMoney(financials.totalCost, currency)}</td>
+                        <td>
+                          <strong>{formatMoney(financials.grossSelling, currency)}</strong>
+                          {financials.restDeductionAmount > 0 && (
+                            <small className="pw-fin-subnote">
+                              Before Rest {formatMoney(financials.originalGrossSelling, currency)} · Rest −
+                              {formatMoney(financials.restDeductionAmount, currency)}
+                            </small>
+                          )}
+                        </td>
+                        <td>{formatMoney(financials.grossSelling - financials.totalCost, currency)}</td>
+                      </tr>
+                    </tfoot>
                   </table>
+                </div>
+              </div>
+
+              {/* REST PERIOD DEDUCTION SUBSECTION */}
+              <div className="pw-subsection pw-rest-subsection" aria-label="Rest Period Deduction">
+                <div className="pw-rest-head">
+                  <div>
+                    <h3>Rest Period Deduction</h3>
+                    <p>
+                      Configure independent client-selling rest deductions per resource category.
+                      Internal resource costs, supplier payables, freelancer fees, and salaries are never affected.
+                    </p>
+                  </div>
+                  {financials.restDays > 0 && (
+                    <span className="pw-rest-days-tag tabular-nums">
+                      Quotation Label: {financials.restDays} {financials.restDays === 1 ? "Day" : "Days"}
+                    </span>
+                  )}
+                </div>
+
+                <div className="pw-rest-grid">
+                  {(
+                    [
+                      {
+                        letter: "A",
+                        key: "internalEquipment" as const,
+                        title: "Internal Equipment",
+                        subtitle: "Internal fleet & equipment kits",
+                        emptyText: "No internal equipment assigned to this project.",
+                        percent: internalEquipmentRestPercent,
+                        onPercentChange: setInternalEquipmentRestPercent,
+                      },
+                      {
+                        letter: "B",
+                        key: "externalEquipment" as const,
+                        title: "External Equipment",
+                        subtitle: "External supplier rental equipment",
+                        emptyText: "No external equipment assigned to this project.",
+                        percent: externalEquipmentRestPercent,
+                        onPercentChange: setExternalEquipmentRestPercent,
+                      },
+                      {
+                        letter: "C",
+                        key: "internalEmployees" as const,
+                        title: "Internal Employees",
+                        subtitle: "CMCS permanent & internal staff",
+                        emptyText: "No internal employees assigned to this project.",
+                        percent: internalEmployeesRestPercent,
+                        onPercentChange: setInternalEmployeesRestPercent,
+                      },
+                      {
+                        letter: "D",
+                        key: "externalStaff" as const,
+                        title: "External Staff / Crew / Freelancers",
+                        subtitle: "Freelancers & contracted crew",
+                        emptyText: "No external staff / crew / freelancers assigned to this project.",
+                        percent: externalStaffRestPercent,
+                        onPercentChange: setExternalStaffRestPercent,
+                      },
+                    ]
+                  ).map((cfg) => {
+                    const sec = financials.restPeriod.sections[cfg.key];
+                    const hasItems = sec.assignedCount > 0;
+                    return (
+                      <article
+                        key={cfg.key}
+                        className={`pw-rest-card ${!hasItems ? "pw-rest-card-empty" : ""}`}
+                        data-rest-section={cfg.key}
+                      >
+                        <div className="pw-rest-card-head">
+                          <div>
+                            <span className="pw-rest-letter">{cfg.letter}.</span>
+                            <strong>{cfg.title}</strong>
+                            <small>{cfg.subtitle}</small>
+                          </div>
+                          <span className="pw-rest-count tabular-nums">
+                            {hasItems ? `${sec.assignedCount} assigned` : "0 assigned"}
+                          </span>
+                        </div>
+
+                        {hasItems ? (
+                          <div className="pw-rest-resource-list" title={sec.assignedResourceNames.join(", ")}>
+                            {sec.assignedResourceNames.map((name, idx) => (
+                              <span key={`${cfg.key}-${idx}`} className="pw-rest-resource-chip">
+                                {name}
+                                {sec.assignedFunctions[idx] ? ` (${sec.assignedFunctions[idx]})` : ""}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="pw-rest-empty-msg">{cfg.emptyText}</p>
+                        )}
+
+                        <div className="pw-rest-metrics tabular-nums">
+                          <div>
+                            <span>Original Selling</span>
+                            <strong>{formatMoney(sec.originalSelling, currency)}</strong>
+                          </div>
+                          <label>
+                            <span>Rest Percentage (%)</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step="any"
+                              aria-label={`${cfg.title} Rest Percentage`}
+                              value={cfg.percent}
+                              onChange={(e) => {
+                                const raw = Number(e.target.value);
+                                cfg.onPercentChange(
+                                  Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 0,
+                                );
+                              }}
+                            />
+                          </label>
+                          <div>
+                            <span>Rest Deduction</span>
+                            <strong className={sec.restDeduction > 0 ? "pw-rest-deduct-val" : ""}>
+                              {sec.restDeduction > 0 ? `−${formatMoney(sec.restDeduction, currency)}` : formatMoney(0, currency)}
+                            </strong>
+                          </div>
+                          <div>
+                            <span>Net Amount</span>
+                            <strong className="pw-rest-net-val">
+                              {formatMoney(sec.netAmount, currency)}
+                            </strong>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className="pw-rest-footer">
+                  <label className="pw-rest-days-field">
+                    <span>Number of Rest Days (Manual Label Only)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      aria-label="Number of Rest Days"
+                      value={restDays}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        setRestDays(Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0);
+                      }}
+                    />
+                    <small>
+                      Used only to label client quotations (e.g., &ldquo;Rest Period Deduction – {restDays || 4} Days&rdquo;).
+                      Never multiplied into percentage math or auto-filled from dates.
+                    </small>
+                  </label>
+
+                  <div className="pw-rest-totals tabular-nums">
+                    <div>
+                      <span>Original Resource Total</span>
+                      <strong>{formatMoney(financials.originalResourceSelling, currency)}</strong>
+                    </div>
+                    <div>
+                      <span>
+                        Total Rest Deduction
+                        {financials.restDays > 0 ? ` (${financials.restDays} ${financials.restDays === 1 ? "Day" : "Days"})` : ""}
+                      </span>
+                      <strong className={financials.restDeductionAmount > 0 ? "pw-rest-deduct-val" : ""}>
+                        {financials.restDeductionAmount > 0
+                          ? `−${formatMoney(financials.restDeductionAmount, currency)}`
+                          : formatMoney(0, currency)}
+                      </strong>
+                    </div>
+                    <div className="pw-rest-total-net">
+                      <span>Net Resource Total</span>
+                      <strong>{formatMoney(financials.netResourceSelling, currency)}</strong>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -2219,6 +2493,32 @@ export function ProjectWorkspace({
                 </label>
               </div>
 
+              {/* 1. LOGISTICS COST SECTION */}
+              <FlexibleCostSection
+                sectionKey="logistics"
+                title="Logistics Cost"
+                description="Add unlimited logistics expense items with custom names and costs (e.g., Accommodation, Visa Fees, Air Tickets, Transportation, Food)."
+                namePlaceholder="Enter logistics expense name (e.g., Accommodation, Visa Fees, Air Tickets...)"
+                subtotalLabel="Logistics Cost Subtotal"
+                currency={currency}
+                items={logisticsCosts}
+                onChange={setLogisticsCosts}
+                formatMoney={formatMoney}
+              />
+
+              {/* 2. ADDITIONAL COST SECTION */}
+              <FlexibleCostSection
+                sectionKey="additional"
+                title="Additional Cost"
+                description="Add unlimited additional cost items with custom names and costs (e.g., Setup Cost, Security Charges, Internet Charges, or any custom expense)."
+                namePlaceholder="Enter additional cost name (e.g., Setup Cost, Security Charges, Internet Charges...)"
+                subtotalLabel="Additional Cost Subtotal"
+                currency={currency}
+                items={additionalCosts}
+                onChange={setAdditionalCosts}
+                formatMoney={formatMoney}
+              />
+
               <div className="pw-finance-separation-note">
                 <Info size={15} />
                 <span>
@@ -2266,11 +2566,30 @@ export function ProjectWorkspace({
             <h3>Quoted Breakdown</h3>
             <dl className="pw-summary-list tabular-nums">
               <div>
-                <dt>Staff</dt>
-                <dd>{formatMoney(financials.staffSelling, currency)}</dd>
+                <dt>Original Resource Selling</dt>
+                <dd>{formatMoney(financials.originalResourceSelling, currency)}</dd>
               </div>
               <div>
-                <dt>Equipment</dt>
+                <dt>
+                  Rest Period Deduction
+                  {financials.restDays > 0 ? ` (${financials.restDays}d)` : ""}
+                </dt>
+                <dd className={financials.restDeductionAmount > 0 ? "pw-rest-deduct-val" : ""}>
+                  {financials.restDeductionAmount > 0
+                    ? `-${formatMoney(financials.restDeductionAmount, currency)}`
+                    : formatMoney(0, currency)}
+                </dd>
+              </div>
+              <div>
+                <dt>Net Resource Selling</dt>
+                <dd>{formatMoney(financials.netResourceSelling, currency)}</dd>
+              </div>
+              <div className="pw-summary-subrow">
+                <dt>Staff (Net)</dt>
+                <dd>{formatMoney(financials.staffSelling, currency)}</dd>
+              </div>
+              <div className="pw-summary-subrow">
+                <dt>Equipment (Net)</dt>
                 <dd>{formatMoney(financials.equipmentSelling, currency)}</dd>
               </div>
               <div>
@@ -2303,9 +2622,21 @@ export function ProjectWorkspace({
                 <dt>Tax ({financials.taxPercent}%)</dt>
                 <dd>{formatMoney(financials.taxAmount, currency)}</dd>
               </div>
+              <div>
+                <dt>Existing Cost Sections</dt>
+                <dd>{formatMoney(financials.existingSectionsTotal, currency)}</dd>
+              </div>
+              <div>
+                <dt>Logistics Cost Subtotal</dt>
+                <dd>{formatMoney(financials.logisticsCostSubtotal, currency)}</dd>
+              </div>
+              <div>
+                <dt>Additional Cost Subtotal</dt>
+                <dd>{formatMoney(financials.additionalCostSubtotal, currency)}</dd>
+              </div>
             </dl>
             <div className="pw-summary-total tabular-nums">
-              <span>Amount Including Tax</span>
+              <span>Grand Total</span>
               <strong>{formatMoney(financials.quotedTotal, currency)}</strong>
             </div>
             <div className="pw-profit-grid tabular-nums">

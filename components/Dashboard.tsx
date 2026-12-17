@@ -43,6 +43,7 @@ import {
   Project,
   ProjectProgressStatus,
   Quotation,
+  QuotationItem,
   RateCardTemplate,
   Role,
   User,
@@ -89,7 +90,7 @@ import { OperationsTasksPage } from "./operations/OperationsTasksPage";
 import { FinanceDashboard } from "./finance/FinanceDashboard";
 import { ProductionPage, ProjectCreationView } from "./production/ProductionPage";
 import { ProjectWorkspaceSubmitResult } from "./production/ProjectWorkspace";
-import { ProjectCrewAllocationSection } from "./production/ProjectCrewAllocationSection";
+import { ProjectsOverviewAnalytics } from "./production/ProjectsOverviewAnalytics";
 import { RateCardPage } from "./production/RateCardPage";
 import { AdministrationPage } from "./administration/AdministrationPage";
 import { ClientManagementPage } from "./clients/ClientManagementPage";
@@ -100,7 +101,11 @@ import { StaffManagementPage } from "./staff/StaffManagementPage";
 import { ServicesManagementPage } from "./services/ServicesManagementPage";
 import { RemindersPage } from "./reminders/RemindersPage";
 import { buildInitialServicesWorkspaceState } from "../lib/services-seed";
+import { computeAllocationLineTotals, round2 } from "../lib/project-logic";
 import { safeParseJson } from "../lib/safe-json";
+import { EmployeeTasksWorkspace } from "./tasks/EmployeeTasksWorkspace";
+import { TaskNotificationRecord } from "../lib/tasks-types";
+import { buildTaskActorHeaders, formatTaskTimestamp } from "../lib/task-client";
 
 const nav = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -115,7 +120,12 @@ const nav = [
 ];
 
 const operationsNav = nav
-  .filter((item) => item.label !== "Expenses")
+  .filter(
+    (item) =>
+      item.label !== "Expenses" &&
+      item.label !== "Documents" &&
+      item.label !== "Reports",
+  )
   .map((item) =>
     item.label === "Assignments" ? { ...item, label: "Tasks", icon: ListTodo } : item,
   );
@@ -146,6 +156,7 @@ const technicalNav = [
 
 const financeNav = [
   { label: "Dashboard", icon: LayoutDashboard },
+  { label: "My Tasks", icon: ListTodo },
   { label: "Clients", icon: Contact },
   { label: "Payments", icon: Wallet },
   { label: "Expenses", icon: ClipboardCheck },
@@ -159,6 +170,7 @@ const financeNav = [
 
 const administratorNav = [
   { label: "Dashboard",              icon: LayoutDashboard },
+  { label: "My Tasks",               icon: ListTodo },
   { label: "Clients",                icon: Contact },
   { label: "User Management",        icon: Users },
   { label: "Roles & Permissions",    icon: ShieldCheck },
@@ -174,6 +186,7 @@ const RATE_CARD_TEMPLATES_KEY = "cmcs-rate-card-templates";
 
 const administrationEmployeeNav = [
   { label: "Dashboard", icon: LayoutDashboard },
+  { label: "My Tasks", icon: ListTodo },
   { label: "Clients", icon: Contact },
   { label: "Administrative Tasks", icon: ClipboardList },
   { label: "Employees", icon: Users },
@@ -292,30 +305,74 @@ function ResourcesWorkspaceTabs({
 
 function bundleToQuotation(bundle: ProjectRecordBundle, actorName: string): Quotation {
   const { project, allocations } = bundle;
-  return {
-    id: project.quotationId ?? `QTN-${project.id.replace("PRJ-", "")}`,
-    projectId: project.id,
-    project: project.name,
-    vendor: project.client,
-    amount: project.sellingAmount ?? project.budget ?? 0,
-    submittedBy: project.owner || actorName,
-    submitted: project.createdAt ?? project.start,
-    status: project.approvalStatus ?? "Draft",
-    contactPerson: project.clientContactPerson,
-    paymentTerm: project.paymentTerms ?? "30 days",
-    validity: project.validity ?? "One Month",
-    notes: project.financialNotes,
-    items: allocations.map((line, index) => ({
+  const projectCurrency = project.currency ?? "USD";
+  const projectExchangeRate = project.exchangeRate ?? 70;
+  const activeLines = allocations.filter(
+    (a) => a.bookingStatus !== "Released" && a.bookingStatus !== "Cancelled",
+  );
+  const items: QuotationItem[] = activeLines.map((line, index) => {
+    const totals = computeAllocationLineTotals(line, projectCurrency, projectExchangeRate);
+    const qty = Math.max(0.5, Number(line.quantity) || 1);
+    const days = Math.max(1, totals.multiplier);
+    const unitPrice = round2(totals.lineSellingProject / (qty * days));
+    return {
       id: line.id,
       itemNo: String(index + 1),
       category: line.resourceType,
       subcategory: line.assignedFunction,
       description: `${line.resourceLabel} (${line.startDateTime.slice(0, 10)} to ${line.endDateTime.slice(0, 10)})`,
-      quantity: line.quantity,
-      days: 1,
-      unitPrice: line.sellingRate,
+      quantity: qty,
+      days,
+      unitPrice,
       taxRate: line.taxPercent ?? project.taxPercent ?? 0,
-    })),
+    };
+  });
+
+  if ((project.additionalSuppliesSelling ?? 0) > 0) {
+    items.push({
+      id: `${project.id}-supplies`,
+      itemNo: String(items.length + 1),
+      category: "Supplies",
+      subcategory: "Production Supplies",
+      description: "Production Supplies & Logistics",
+      quantity: 1,
+      days: 1,
+      unitPrice: round2(project.additionalSuppliesSelling ?? 0),
+      taxRate: project.taxPercent ?? 0,
+    });
+  }
+
+  return {
+    id: project.quotationId ?? `QTN-${project.id.replace("PRJ-", "")}`,
+    projectId: project.id,
+    project: project.name,
+    vendor: project.client,
+    amount: project.budget ?? project.sellingAmount ?? 0,
+    submittedBy: project.owner || actorName,
+    submitted: project.createdAt ?? project.start,
+    status: project.approvalStatus ?? "Draft",
+    contactPerson: project.clientContactPerson,
+    customerDetails: project.client,
+    paymentTerm: project.paymentTerms ?? "30 days",
+    validity: project.validity ?? "One Month",
+    notes: project.financialNotes,
+    currency: projectCurrency,
+    mediaRights: project.additionalCopyrightsSelling ?? 0,
+    discount: project.discount ?? 0,
+    discountType: "fixed",
+    additionalFees: project.additionalFees ?? 0,
+    taxRate: project.taxPercent ?? 0,
+    taxAmount: project.tax ?? 0,
+    restDays: project.restDays ?? 0,
+    restDeductionAmount: project.restDeductionAmount ?? 0,
+    originalResourceSellingAmount: project.originalResourceSellingAmount ?? 0,
+    netResourceSellingAmount: project.netResourceSellingAmount ?? 0,
+    logisticsCosts: project.logisticsCosts ?? [],
+    logisticsCostSubtotal: project.logisticsCostSubtotal ?? 0,
+    additionalCosts: project.additionalCosts ?? [],
+    additionalCostSubtotal: project.additionalCostSubtotal ?? 0,
+    total: project.budget ?? project.sellingAmount ?? 0,
+    items,
   };
 }
 
@@ -391,7 +448,6 @@ function DashboardContent({
     | "Invoices"
   >("Projects");
   const [showProjectWorkspace, setShowProjectWorkspace] = useState(false);
-  const [projectSubTab, setProjectSubTab] = useState<"directory" | "crew">("directory");
   const [resourceTab, setResourceTab] = useState<ResourceTab>("Equipment");
   const [clients, setClients] = useState<Client[]>(clientsSeed);
   const [projectAllocations, setProjectAllocations] = useState<ProjectResourceAllocation[]>([]);
@@ -419,6 +475,65 @@ function DashboardContent({
     Record<string, { status: string; comment: string }>
   >({});
   const [mobile, setMobile] = useState(false);
+  const [taskNotifications, setTaskNotifications] = useState<TaskNotificationRecord[]>([]);
+  const [taskUnreadCount, setTaskUnreadCount] = useState(0);
+  const [showNotifPopover, setShowNotifPopover] = useState(false);
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+
+  const loadTaskNotifications = useCallback(async () => {
+    try {
+      const res = await fetch("/api/tasks/notifications", {
+        cache: "no-store",
+        headers: buildTaskActorHeaders(user, role),
+      });
+      if (!res.ok) return;
+      const json = await safeParseJson<{
+        success?: boolean;
+        data?: { notifications?: TaskNotificationRecord[]; unreadCount?: number };
+      }>(res);
+      if (json?.success && json.data) {
+        setTaskNotifications(json.data.notifications ?? []);
+        setTaskUnreadCount(json.data.unreadCount ?? 0);
+      }
+    } catch {
+      // Ignore transient notification poll failures
+    }
+  }, [user, role]);
+
+  useEffect(() => {
+    void loadTaskNotifications();
+    const interval = window.setInterval(() => {
+      void loadTaskNotifications();
+    }, 15000);
+    const onUpdated = () => {
+      void loadTaskNotifications();
+    };
+    window.addEventListener("cmcs-tasks-updated", onUpdated);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("cmcs-tasks-updated", onUpdated);
+    };
+  }, [loadTaskNotifications]);
+
+  async function markTaskNotificationsRead(notificationId?: string) {
+    try {
+      const res = await fetch("/api/tasks/notifications", {
+        method: "PATCH",
+        headers: buildTaskActorHeaders(user, role),
+        body: JSON.stringify(notificationId ? { notificationId } : {}),
+      });
+      const json = await safeParseJson<{
+        success?: boolean;
+        data?: { notifications?: TaskNotificationRecord[]; unreadCount?: number };
+      }>(res);
+      if (json?.success && json.data) {
+        setTaskNotifications(json.data.notifications ?? []);
+        setTaskUnreadCount(json.data.unreadCount ?? 0);
+      }
+    } catch {
+      // Ignore error
+    }
+  }
 
   const loadProjectsWorkspace = useCallback(async () => {
     try {
@@ -464,6 +579,38 @@ function DashboardContent({
       }
       if (Array.isArray(json.data.allocations)) {
         setProjectAllocations(json.data.allocations);
+        const seedQuoteProjectIds = new Set(quotationSeed.map((q) => q.projectId));
+        const loadedAllocs = json.data.allocations;
+        const derivedQuotations = nextProjects
+          .filter(
+            (p) =>
+              !seedQuoteProjectIds.has(p.id) ||
+              loadedAllocs.some((a) => a.projectId === p.id) ||
+              (p.restDeductionAmount ?? 0) > 0 ||
+              (p.logisticsCosts?.length ?? 0) > 0 ||
+              (p.additionalCosts?.length ?? 0) > 0 ||
+              (p.logisticsCostSubtotal ?? 0) > 0 ||
+              (p.additionalCostSubtotal ?? 0) > 0,
+          )
+          .map((p) =>
+            bundleToQuotation(
+              {
+                project: p,
+                allocations: loadedAllocs.filter((a) => a.projectId === p.id),
+                documents: [],
+                activityLogs: [],
+              },
+              user.name,
+            ),
+          );
+        if (derivedQuotations.length > 0) {
+          setCreatedQuotations((prev) => {
+            const byProj = new Map<string, Quotation>();
+            for (const q of prev) byProj.set(q.projectId, q);
+            for (const q of derivedQuotations) byProj.set(q.projectId, q);
+            return Array.from(byProj.values());
+          });
+        }
       }
       if (Array.isArray(json.data.documents)) {
         setProjectDocuments(json.data.documents);
@@ -1062,7 +1209,9 @@ function DashboardContent({
       ? financeNav
     : isProduction
       ? productionNav
-    : nav.filter((item) => item.label !== "Expenses");
+    : nav
+        .filter((item) => item.label !== "Expenses")
+        .concat({ label: "My Tasks", icon: ListTodo });
   const showResources = isCeo || isHoo;
   const navigationItems = [
     ...(showResources
@@ -1176,10 +1325,92 @@ function DashboardContent({
             <strong>{active}</strong>
           </div>
           <div className="topbar-actions">
+            <div className="topbar-notif-wrap">
+              <button
+                type="button"
+                className="topbar-notif-btn"
+                aria-label={`Task notifications${taskUnreadCount ? ` (${taskUnreadCount} unread)` : ""}`}
+                aria-expanded={showNotifPopover}
+                onClick={() => setShowNotifPopover((prev) => !prev)}
+              >
+                <Bell size={16} />
+                {taskUnreadCount > 0 && (
+                  <span className="topbar-notif-badge tabular-nums">
+                    {taskUnreadCount > 99 ? "99+" : taskUnreadCount}
+                  </span>
+                )}
+              </button>
+              {showNotifPopover && (
+                <div className="topbar-notif-popover" role="dialog" aria-label="Task notifications">
+                  <div className="topbar-notif-head">
+                    <div>
+                      <strong>Task Notifications</strong>
+                      <small className="tabular-nums">
+                        {taskUnreadCount} unread
+                      </small>
+                    </div>
+                    <div className="topbar-notif-head-actions">
+                      {taskUnreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void markTaskNotificationsRead()}
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Close notifications"
+                        onClick={() => setShowNotifPopover(false)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="topbar-notif-list">
+                    {taskNotifications.slice(0, 12).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`topbar-notif-item ${!item.read ? "is-unread" : ""}`}
+                        onClick={() => {
+                          if (!item.read) {
+                            void markTaskNotificationsRead(item.id);
+                          }
+                          setShowNotifPopover(false);
+                          setFocusedTaskId(item.taskId);
+                          setActive(isHoo ? "Tasks" : "My Tasks");
+                        }}
+                      >
+                        <div className="topbar-notif-item-top">
+                          <strong>{item.title}</strong>
+                          <time className="tabular-nums">
+                            {formatTaskTimestamp(item.createdAt)}
+                          </time>
+                        </div>
+                        <p>{item.detail}</p>
+                      </button>
+                    ))}
+                    {taskNotifications.length === 0 && (
+                      <div className="topbar-notif-empty">
+                        <BellRing size={20} />
+                        <span>No task notifications yet.</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <span className="topbar-role-context">
               <ShieldCheck size={14} />
               <span>{user.role}</span>
             </span>
+            <div className="topbar-user-pill" title={`${user.name} (${user.role})`}>
+              <span className="topbar-user-avatar" aria-hidden="true">
+                {user.firstName.slice(0, 2).toUpperCase()}
+              </span>
+              <span className="topbar-user-name">{user.name}</span>
+            </div>
           </div>
         </header>
         <div className="page-content">
@@ -1344,6 +1575,8 @@ function DashboardContent({
               user={user}
               projects={projects}
               onNotify={notify}
+              initialTaskId={focusedTaskId}
+              onClearInitialTask={() => setFocusedTaskId(null)}
             />
           )}
           {isProduction &&
@@ -1355,10 +1588,15 @@ function DashboardContent({
               user={user}
               projects={projects}
               onNotify={notify}
+              initialTaskId={focusedTaskId}
+              onClearInitialTask={() => setFocusedTaskId(null)}
             />
           )}
           {/* ── Administrator: full admin department ── */}
-          {isAdministrator && active !== "Clients" && (
+          {isAdministrator &&
+            active !== "Clients" &&
+            active !== "My Tasks" &&
+            active !== "Reminders" && (
             <AdministrationPage
               active={active}
               user={user}
@@ -1366,8 +1604,27 @@ function DashboardContent({
               onNavigate={setActive}
             />
           )}
-          {isAdministrationEmployee && active !== "Dashboard" && active !== "Employees" && active !== "Clients" && (
+          {isAdministrationEmployee &&
+            active !== "Dashboard" &&
+            active !== "Employees" &&
+            active !== "Clients" &&
+            active !== "My Tasks" &&
+            active !== "Reminders" && (
             <AdministrationEmployeePage active={active} user={user} onNotify={notify} />
+          )}
+          {active === "My Tasks" &&
+            !isTechnical &&
+            !isProduction &&
+            !isHoo &&
+            !isCeo && (
+            <EmployeeTasksWorkspace
+              user={user}
+              role={role}
+              onNotify={notify}
+              initialTaskId={focusedTaskId}
+              onClearInitialTask={() => setFocusedTaskId(null)}
+              eyebrow={`${user.department.toUpperCase()} / MY TASKS`}
+            />
           )}
           {isAdministrationEmployee && active === "Employees" && (
             <EmployeesPage projects={projects} isAdministrator />
@@ -1446,26 +1703,6 @@ function DashboardContent({
                     <GanttChartSquare size={15} />
                     Project Calendar
                   </button>
-                  <button
-                    role="tab"
-                    aria-selected={productionView === "Rate Card"}
-                    className={productionView === "Rate Card" ? "active" : ""}
-                    onClick={() => setProductionView("Rate Card")}
-                  >
-                    <CircleDollarSign size={15} />
-                    Rate Card
-                  </button>
-                  {(isCeo || isHoo || isFinance) && (
-                    <button
-                      role="tab"
-                      aria-selected={productionView === "Invoices"}
-                      className={productionView === "Invoices" ? "active" : ""}
-                      onClick={() => setProductionView("Invoices")}
-                    >
-                      <ReceiptText size={15} />
-                      Invoices
-                    </button>
-                  )}
                   {(isCeo || isHoo || isFinance) && (
                     <button
                       role="tab"
@@ -1477,6 +1714,26 @@ function DashboardContent({
                       Quotations
                     </button>
                   )}
+                  {(isCeo || isHoo || isFinance) && (
+                    <button
+                      role="tab"
+                      aria-selected={productionView === "Invoices"}
+                      className={productionView === "Invoices" ? "active" : ""}
+                      onClick={() => setProductionView("Invoices")}
+                    >
+                      <ReceiptText size={15} />
+                      Invoices
+                    </button>
+                  )}
+                  <button
+                    role="tab"
+                    aria-selected={productionView === "Rate Card"}
+                    className={productionView === "Rate Card" ? "active" : ""}
+                    onClick={() => setProductionView("Rate Card")}
+                  >
+                    <CircleDollarSign size={15} />
+                    Rate Card
+                  </button>
                 </div>
                 {productionView === "Projects" ? (
                   <>
@@ -1509,30 +1766,10 @@ function DashboardContent({
                       />
                     ) : (
                     <>
-                    <div className="crew-subtabs">
-                      <button
-                        type="button"
-                        className={projectSubTab === "directory" ? "selected" : ""}
-                        onClick={() => setProjectSubTab("directory")}
-                      >
-                        Project Directory
-                      </button>
-                      <button
-                        type="button"
-                        className={projectSubTab === "crew" ? "selected" : ""}
-                        onClick={() => setProjectSubTab("crew")}
-                      >
-                        Crew Allocation
-                      </button>
-                    </div>
-                    {projectSubTab === "crew" ? (
-                      <ProjectCrewAllocationSection projects={projects} />
-                    ) : (
-                    <>
                     <div className="resource-subview-bar">
                       <div>
                         <h2>Projects</h2>
-                        <p>Active project submissions, resource holds, approvals, and production schedules.</p>
+                        <p>Portfolio overview, approval pipeline, resource allocations, and production schedules.</p>
                       </div>
                       {!(isCeo || isFinance) && (
                         <button
@@ -1552,31 +1789,80 @@ function DashboardContent({
                         </button>
                       )}
                     </div>
-                    <div className="filter-bar">
-                      <label className="custom-filter">
-                        Filter projects
-                        <select
-                          value={customFilter}
-                          onChange={(e) => setCustomFilter(e.target.value)}
-                        >
-                          <option value="All">All projects</option>
-                          <option value="Draft">Draft</option>
-                          <option value="Under Review">Under review</option>
-                          <option value="Approved">Approved</option>
-                          <option value="Changes Requested">Changes requested</option>
-                          <option value="Rejected">Rejected</option>
-                        </select>
-                      </label>
-                      <label className="inline-search">
-                        <Search size={15} />
-                        <input
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                          placeholder="Search projects..."
-                        />
-                      </label>
+                    <ProjectsOverviewAnalytics
+                      projects={projects}
+                      allocations={projectAllocations}
+                      quotations={[...createdQuotations, ...quotationSeed]}
+                      activeFilter={customFilter}
+                      onSelectFilter={setCustomFilter}
+                    />
+                    <div className="pw-filter-toolbar">
+                      <div className="pw-filter-segments" role="tablist" aria-label="Filter projects by approval stage">
+                        {[
+                          { value: "All", label: "All Projects" },
+                          { value: "Under Review", label: "Under Review" },
+                          { value: "Approved", label: "Approved" },
+                          { value: "Changes Requested", label: "Changes Requested" },
+                          { value: "Draft", label: "Draft" },
+                          { value: "Rejected", label: "Rejected" },
+                        ].map((opt) => {
+                          const count =
+                            opt.value === "All"
+                              ? projects.length
+                              : projects.filter(
+                                  (p) =>
+                                    (p.approvalStatus ??
+                                      (p.status === "Rejected" ? "Rejected" : "Approved")) ===
+                                    opt.value,
+                                ).length;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="tab"
+                              aria-selected={customFilter === opt.value}
+                              className={`pw-filter-tab ${customFilter === opt.value ? "is-active" : ""}`}
+                              onClick={() => setCustomFilter(opt.value)}
+                            >
+                              <span>{opt.label}</span>
+                              <span className="pw-filter-count tabular-nums">{count}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="pw-filter-search-group">
+                        <label className="inline-search pw-directory-search">
+                          <Search size={15} />
+                          <input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search project, ID, client, or manager..."
+                          />
+                        </label>
+                        {(customFilter !== "All" || search.trim() !== "") && (
+                          <button
+                            type="button"
+                            className="button button-secondary pw-clear-filter-btn"
+                            onClick={() => {
+                              setCustomFilter("All");
+                              setSearch("");
+                            }}
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="panel">
+                    <div className="panel pw-directory-panel">
+                      <div className="pw-directory-panel-head">
+                        <div>
+                          <h3>Project Directory</h3>
+                          <span className="tabular-nums">
+                            Showing {filtered.length} of {projects.length} projects
+                            {customFilter !== "All" ? ` · Filtered by ${customFilter}` : ""}
+                          </span>
+                        </div>
+                      </div>
                       {filtered.length ? (
                         <ProjectTable
                           projects={filtered}
@@ -1603,8 +1889,6 @@ function DashboardContent({
                         </div>
                       )}
                     </div>
-                    </>
-                    )}
                     </>
                     )}
                   </>
@@ -1664,7 +1948,13 @@ function DashboardContent({
             </section>
           )}
           {active === "Tasks" && isHoo && (
-            <OperationsTasksPage projects={projects} onNotify={notify} />
+            <OperationsTasksPage
+              projects={projects}
+              user={user}
+              onNotify={notify}
+              initialTaskId={focusedTaskId}
+              onClearInitialTask={() => setFocusedTaskId(null)}
+            />
           )}
           {(active === "Employees" && !isAdministrationEmployee) && (
             <EmployeesPage projects={projects} isAdministrator={isAdministrator} />

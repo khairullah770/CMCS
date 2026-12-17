@@ -49,6 +49,12 @@ const allocationSchema = z.object({
   linkedServiceAllocationId: z.string().optional(),
 });
 
+const flexibleCostItemSchema = z.object({
+  id: z.string().trim().min(1).max(120).optional(),
+  name: z.string().trim().min(1, "Expense item name is required").max(200),
+  cost: z.number().finite().min(0, "Expense cost must be 0 or greater"),
+});
+
 const upsertSchema = z.object({
   action: z.enum(["save_draft", "submit", "update", "check_availability"]),
   id: z.string().optional(),
@@ -84,6 +90,13 @@ const upsertSchema = z.object({
   internalNotes: z.string().max(2000).optional(),
   financialNotes: z.string().max(2000).optional(),
   specialInstructions: z.string().max(2000).optional(),
+  restDays: z.number().int().min(0).default(0),
+  internalEquipmentRestPercent: z.number().min(0).max(100).default(0),
+  externalEquipmentRestPercent: z.number().min(0).max(100).default(0),
+  internalEmployeesRestPercent: z.number().min(0).max(100).default(0),
+  externalStaffRestPercent: z.number().min(0).max(100).default(0),
+  logisticsCosts: z.array(flexibleCostItemSchema).max(500).default([]),
+  additionalCosts: z.array(flexibleCostItemSchema).max(500).default([]),
   quotationId: z.string().optional(),
   allocations: z.array(allocationSchema).default([]),
 });
@@ -205,6 +218,21 @@ export async function POST(req: NextRequest) {
         internalNotes: d.internalNotes,
         financialNotes: d.financialNotes,
         specialInstructions: d.specialInstructions,
+        restDays: d.restDays,
+        internalEquipmentRestPercent: d.internalEquipmentRestPercent,
+        externalEquipmentRestPercent: d.externalEquipmentRestPercent,
+        internalEmployeesRestPercent: d.internalEmployeesRestPercent,
+        externalStaffRestPercent: d.externalStaffRestPercent,
+        logisticsCosts: d.logisticsCosts.map((item, idx) => ({
+          id: item.id || `fc-${idx + 1}`,
+          name: item.name,
+          cost: item.cost,
+        })),
+        additionalCosts: d.additionalCosts.map((item, idx) => ({
+          id: item.id || `fc-${idx + 1}`,
+          name: item.name,
+          cost: item.cost,
+        })),
         quotationId: d.quotationId,
         mode: d.action,
         allocations: d.allocations,

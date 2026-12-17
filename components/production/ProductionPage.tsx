@@ -36,6 +36,7 @@ import { StatCard } from "../common/StatCard";
 import { ProjectCrewAllocationSection } from "./ProjectCrewAllocationSection";
 import { ProjectWorkspace, ProjectWorkspaceSubmitResult } from "./ProjectWorkspace";
 import { CatalogResourceOption, ProjectResourceAllocation } from "../../lib/project-types";
+import { EmployeeTasksWorkspace } from "../tasks/EmployeeTasksWorkspace";
 
 // ─── Production-specific task seed ───────────────────────────────────────────
 
@@ -998,11 +999,15 @@ export function ProductionPage({
   user,
   projects,
   onNotify,
+  initialTaskId,
+  onClearInitialTask,
 }: {
   active: string;
   user: User;
   projects: Project[];
   onNotify: (message: string) => void;
+  initialTaskId?: string | null;
+  onClearInitialTask?: () => void;
 }) {
   const [tasks, setTasks] = useState<EmployeeTask[]>([]);
   const [selectedTask, setSelectedTask] = useState<EmployeeTask | null>(null);
@@ -1040,27 +1045,20 @@ export function ProductionPage({
   );
 
   // ── Route to sub-views ──────────────────────────────────────────────────────
-  if (active === "My Tasks")
+  if (active === "My Tasks") {
     return (
-      <>
-        <MyTasksView
-          tasks={myTasks}
-          projects={projects}
-          onSelectTask={setSelectedTask}
-        />
-        {selectedTask && (
-          <TaskModal
-            task={selectedTask}
-            project={projects.find((p) => p.id === selectedTask.projectId)}
-            onClose={() => setSelectedTask(null)}
-            onProgress={(v) => {
-              updateProgress(selectedTask, v);
-              setSelectedTask(null);
-            }}
-          />
-        )}
-      </>
+      <EmployeeTasksWorkspace
+        user={user}
+        role="production"
+        onNotify={onNotify}
+        initialTaskId={initialTaskId}
+        onClearInitialTask={onClearInitialTask}
+        eyebrow="PRODUCTION / MY TASKS"
+        title="My Assigned Tasks"
+        copy="View production and operational tasks assigned by Head of Operations, upload deliverables, and submit for review."
+      />
     );
+  }
 
   if (active === "Projects")
     return (

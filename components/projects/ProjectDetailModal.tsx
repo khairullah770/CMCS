@@ -35,7 +35,12 @@ import {
   ProjectDocumentRecord,
   ProjectResourceAllocation,
 } from "../../lib/project-types";
-import { calculateProjectFinancials } from "../../lib/project-logic";
+import {
+  calculateProjectFinancials,
+  calculateRestPeriodBreakdown,
+  computeFlexibleCostSubtotal,
+  normalizeFlexibleCostItems,
+} from "../../lib/project-logic";
 import { formatDate } from "../../lib/dummy-data/mock-data";
 import { CeoApproval } from "../ceo/CeoApproval";
 import { ProjectCrewAllocationSection } from "../production/ProjectCrewAllocationSection";
@@ -185,6 +190,15 @@ export function ProjectDetailModal({
         additionalCopyrightsSelling: selected.additionalCopyrightsSelling ?? 0,
         additionalSuppliesCost: selected.additionalSuppliesCost ?? 0,
         additionalSuppliesSelling: selected.additionalSuppliesSelling ?? 0,
+        restPeriod: {
+          restDays: selected.restDays ?? 0,
+          internalEquipmentRestPercent: selected.internalEquipmentRestPercent ?? 0,
+          externalEquipmentRestPercent: selected.externalEquipmentRestPercent ?? 0,
+          internalEmployeesRestPercent: selected.internalEmployeesRestPercent ?? 0,
+          externalStaffRestPercent: selected.externalStaffRestPercent ?? 0,
+        },
+        logisticsCosts: selected.logisticsCosts ?? [],
+        additionalCosts: selected.additionalCosts ?? [],
       });
     }
     const totalCost = selected.resourceCosts ?? selected.budget ?? 0;
@@ -193,7 +207,22 @@ export function ProjectDetailModal({
     const tax = selected.tax ?? 0;
     const fees = selected.additionalFees ?? 0;
     const totalWithFees = Math.max(0, sellingAmount - discount + fees);
+    const existingSectionsTotal = totalWithFees + tax;
+    const logisticsCosts = normalizeFlexibleCostItems(selected.logisticsCosts);
+    const logisticsCostSubtotal = computeFlexibleCostSubtotal(logisticsCosts);
+    const additionalCosts = normalizeFlexibleCostItems(selected.additionalCosts);
+    const additionalCostSubtotal = computeFlexibleCostSubtotal(additionalCosts);
     const estimatedProfit = totalWithFees - totalCost;
+    const emptyRestPeriod = calculateRestPeriodBreakdown({
+      allocations: [],
+      currency,
+      exchangeRate,
+      restDays: selected.restDays ?? 0,
+      internalEquipmentRestPercent: selected.internalEquipmentRestPercent ?? 0,
+      externalEquipmentRestPercent: selected.externalEquipmentRestPercent ?? 0,
+      internalEmployeesRestPercent: selected.internalEmployeesRestPercent ?? 0,
+      externalStaffRestPercent: selected.externalStaffRestPercent ?? 0,
+    });
     return {
       currency,
       exchangeRate,
@@ -203,11 +232,21 @@ export function ProjectDetailModal({
       copyrightsCost: selected.additionalCopyrightsCost ?? 0,
       suppliesCost: selected.additionalSuppliesCost ?? 0,
       totalCost,
+      originalStaffSelling: 0,
+      originalEquipmentSelling: 0,
+      staffRestDeduction: 0,
+      equipmentRestDeduction: 0,
       staffSelling: 0,
       equipmentSelling: 0,
       servicesSelling: 0,
       copyrightsSelling: selected.additionalCopyrightsSelling ?? 0,
       suppliesSelling: selected.additionalSuppliesSelling ?? 0,
+      originalResourceSelling: selected.originalResourceSellingAmount ?? 0,
+      restDeductionAmount: selected.restDeductionAmount ?? 0,
+      netResourceSelling: selected.netResourceSellingAmount ?? 0,
+      restDays: selected.restDays ?? 0,
+      restPeriod: emptyRestPeriod,
+      originalGrossSelling: sellingAmount + (selected.restDeductionAmount ?? 0),
       grossSelling: sellingAmount,
       discountPercent: selected.discountPercent ?? 0,
       discountAmount: discount,
@@ -216,7 +255,12 @@ export function ProjectDetailModal({
       totalWithFees,
       taxPercent: selected.taxPercent ?? 0,
       taxAmount: tax,
-      quotedTotal: totalWithFees + tax,
+      existingSectionsTotal,
+      logisticsCosts,
+      logisticsCostSubtotal,
+      additionalCosts,
+      additionalCostSubtotal,
+      quotedTotal: existingSectionsTotal + logisticsCostSubtotal + additionalCostSubtotal,
       estimatedProfit,
       profitMarginPercent:
         totalWithFees > 0 ? Math.round((estimatedProfit / totalWithFees) * 1000) / 10 : 0,
@@ -662,7 +706,27 @@ export function ProjectDetailModal({
                   value={formatCurr(financialSummary.totalCost, currency)}
                 />
                 <InfoCard
-                  label="Gross Selling"
+                  label="Original Resource Selling"
+                  value={formatCurr(financialSummary.originalResourceSelling, currency)}
+                />
+                <InfoCard
+                  label={
+                    financialSummary.restDays > 0
+                      ? `Rest Period Deduction (${financialSummary.restDays} ${financialSummary.restDays === 1 ? "Day" : "Days"})`
+                      : "Rest Period Deduction"
+                  }
+                  value={
+                    financialSummary.restDeductionAmount > 0
+                      ? `-${formatCurr(financialSummary.restDeductionAmount, currency)}`
+                      : formatCurr(0, currency)
+                  }
+                />
+                <InfoCard
+                  label="Net Resource Selling"
+                  value={formatCurr(financialSummary.netResourceSelling, currency)}
+                />
+                <InfoCard
+                  label="Gross Selling (Net of Rest)"
                   value={formatCurr(financialSummary.grossSelling, currency)}
                 />
                 <InfoCard
@@ -678,7 +742,15 @@ export function ProjectDetailModal({
                   value={formatCurr(financialSummary.taxAmount, currency)}
                 />
                 <InfoCard
-                  label="Quoted Total (Incl. Tax)"
+                  label="Logistics Cost Subtotal"
+                  value={formatCurr(financialSummary.logisticsCostSubtotal, currency)}
+                />
+                <InfoCard
+                  label="Additional Cost Subtotal"
+                  value={formatCurr(financialSummary.additionalCostSubtotal, currency)}
+                />
+                <InfoCard
+                  label="Grand Total"
                   value={formatCurr(financialSummary.quotedTotal, currency)}
                 />
                 <InfoCard
@@ -704,12 +776,28 @@ export function ProjectDetailModal({
                     <tr>
                       <td>Staff</td>
                       <td>{formatCurr(financialSummary.staffCost, currency)}</td>
-                      <td>{formatCurr(financialSummary.staffSelling, currency)}</td>
+                      <td>
+                        {formatCurr(financialSummary.staffSelling, currency)}
+                        {financialSummary.staffRestDeduction > 0 && (
+                          <small className="pw-fin-subnote">
+                            Orig {formatCurr(financialSummary.originalStaffSelling, currency)} · Rest −
+                            {formatCurr(financialSummary.staffRestDeduction, currency)}
+                          </small>
+                        )}
+                      </td>
                     </tr>
                     <tr>
                       <td>Equipment</td>
                       <td>{formatCurr(financialSummary.equipmentCost, currency)}</td>
-                      <td>{formatCurr(financialSummary.equipmentSelling, currency)}</td>
+                      <td>
+                        {formatCurr(financialSummary.equipmentSelling, currency)}
+                        {financialSummary.equipmentRestDeduction > 0 && (
+                          <small className="pw-fin-subnote">
+                            Orig {formatCurr(financialSummary.originalEquipmentSelling, currency)} · Rest −
+                            {formatCurr(financialSummary.equipmentRestDeduction, currency)}
+                          </small>
+                        )}
+                      </td>
                     </tr>
                     <tr>
                       <td>Services</td>
@@ -726,6 +814,20 @@ export function ProjectDetailModal({
                       <td>{formatCurr(financialSummary.suppliesCost, currency)}</td>
                       <td>{formatCurr(financialSummary.suppliesSelling, currency)}</td>
                     </tr>
+                    {financialSummary.logisticsCosts.map((item) => (
+                      <tr key={item.id}>
+                        <td>Logistics Cost — {item.name}</td>
+                        <td>—</td>
+                        <td>{formatCurr(item.cost, currency)}</td>
+                      </tr>
+                    ))}
+                    {financialSummary.additionalCosts.map((item) => (
+                      <tr key={item.id}>
+                        <td>Additional Cost — {item.name}</td>
+                        <td>—</td>
+                        <td>{formatCurr(item.cost, currency)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

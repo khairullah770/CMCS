@@ -26,15 +26,28 @@ import { EmployeeTask, EquipmentAssignment, Project, TaskStatus, User } from "..
 import { technicalEquipmentSeed, technicalTasksSeed } from "../../lib/dummy-data/mock-data";
 import { PageHeader } from "../common/PageHeader";
 import { StatCard } from "../common/StatCard";
+import { EmployeeTasksWorkspace } from "../tasks/EmployeeTasksWorkspace";
 
 const taskStorageKey = "cmcsTechnicalTasks";
 const dateLabel = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
-export function TechnicalEmployeePage({ active, user, projects, onNotify }: { active: string; user: User; projects: Project[]; onNotify: (message: string) => void }) {
+export function TechnicalEmployeePage({
+  active,
+  user,
+  projects,
+  onNotify,
+  initialTaskId,
+  onClearInitialTask,
+}: {
+  active: string;
+  user: User;
+  projects: Project[];
+  onNotify: (message: string) => void;
+  initialTaskId?: string | null;
+  onClearInitialTask?: () => void;
+}) {
   const [tasks, setTasks] = useState<EmployeeTask[]>(technicalTasksSeed);
   const [selectedTask, setSelectedTask] = useState<EmployeeTask | null>(null);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<TaskStatus | "All">("All");
   const equipment = technicalEquipmentSeed.filter((item) => item.assignedTo === user.name);
   const assignedProjects = projects.filter((project) => project.department === "Technical" || project.assignedEmployees?.includes(user.name));
 
@@ -48,7 +61,6 @@ export function TechnicalEmployeePage({ active, user, projects, onNotify }: { ac
     window.localStorage.setItem(taskStorageKey, JSON.stringify(tasks));
   }, [tasks]);
 
-  const visibleTasks = useMemo(() => tasks.filter((task) => (statusFilter === "All" || task.status === statusFilter) && `${task.title} ${task.id}`.toLowerCase().includes(query.toLowerCase())), [tasks, query, statusFilter]);
   const projectById = (id: string) => projects.find((project) => project.id === id);
   const updateProgress = (task: EmployeeTask, progress: number) => {
     const nextStatus: TaskStatus = progress >= 100 ? "Completed" : progress > 0 ? "In Progress" : "Pending";
@@ -59,7 +71,20 @@ export function TechnicalEmployeePage({ active, user, projects, onNotify }: { ac
   };
 
   if (active === "My Projects") return <ProjectsView projects={assignedProjects} projectById={projectById} />;
-  if (active === "My Tasks") return <TasksView tasks={visibleTasks} projects={projects} query={query} statusFilter={statusFilter} onQuery={setQuery} onStatus={setStatusFilter} onSelect={setSelectedTask} />;
+  if (active === "My Tasks") {
+    return (
+      <EmployeeTasksWorkspace
+        user={user}
+        role="technical"
+        onNotify={onNotify}
+        initialTaskId={initialTaskId}
+        onClearInitialTask={onClearInitialTask}
+        eyebrow="TECHNICAL / MY TASKS"
+        title="My Assigned Tasks"
+        copy="Review operational tasks assigned to you, acknowledge receipt, upload deliverables, and submit for HOO review."
+      />
+    );
+  }
   if (active === "My Schedule") return <ScheduleView tasks={tasks} projects={projects} />;
   if (active === "Equipment & Resources") return <EquipmentView equipment={equipment} projectById={projectById} />;
   if (active === "Attendance") return <AttendanceView user={user} />;

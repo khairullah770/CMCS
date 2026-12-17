@@ -97,28 +97,49 @@ export function DashboardHome({
             </div>
           </div>
           <ResponsiveContainer width="100%" height={250}>
-            <AreaChart data={revenue}>
+            <AreaChart data={revenue} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="dashRevGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.22} />
+                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
+                </linearGradient>
+                <linearGradient id="dashExpGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.16} />
+                  <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
+                </linearGradient>
+              </defs>
               <CartesianGrid
                 strokeDasharray="3 3"
                 vertical={false}
-                stroke="#edf1f6"
+                stroke="#f1f5f9"
               />
-              <XAxis dataKey="month" />
-              <YAxis />
+              <XAxis
+                dataKey="month"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: "#64748b" }}
+              />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: "#64748b" }}
+              />
               <Tooltip />
               <Area
                 type="monotone"
                 dataKey="revenue"
                 stroke="#2563eb"
-                fill="#2563eb"
-                fillOpacity={0.12}
+                strokeWidth={2.25}
+                fill="url(#dashRevGrad)"
+                activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
               />
               <Area
                 type="monotone"
                 dataKey="expenses"
                 stroke="#f59e0b"
-                fill="#f59e0b"
-                fillOpacity={0.1}
+                strokeWidth={2}
+                fill="url(#dashExpGrad)"
+                activeDot={{ r: 4, strokeWidth: 2, stroke: "#ffffff" }}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -138,6 +159,9 @@ export function DashboardHome({
                 nameKey="name"
                 innerRadius={58}
                 outerRadius={78}
+                paddingAngle={4}
+                cornerRadius={5}
+                stroke="none"
               >
                 {pie.map((entry) => (
                   <Cell

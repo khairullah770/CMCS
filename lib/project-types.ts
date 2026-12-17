@@ -126,3 +126,43 @@ export interface CatalogResourceOption {
   defaultCostRate: number;
   defaultSellingRate: number;
 }
+
+export type RestPeriodSectionKey =
+  | "internalEquipment"
+  | "externalEquipment"
+  | "internalEmployees"
+  | "externalStaff";
+
+export interface RestPeriodInput {
+  restDays?: number;
+  internalEquipmentRestPercent?: number;
+  externalEquipmentRestPercent?: number;
+  internalEmployeesRestPercent?: number;
+  externalStaffRestPercent?: number;
+}
+
+export interface RestPeriodSectionSummary {
+  key: RestPeriodSectionKey;
+  label: string;
+  assignedCount: number;
+  assignedResourceNames: string[];
+  assignedFunctions: string[];
+  originalSelling: number;
+  restPercent: number;
+  restDeduction: number;
+  netAmount: number;
+}
+
+export interface RestPeriodBreakdown {
+  restDays: number;
+  sections: {
+    internalEquipment: RestPeriodSectionSummary;
+    externalEquipment: RestPeriodSectionSummary;
+    internalEmployees: RestPeriodSectionSummary;
+    externalStaff: RestPeriodSectionSummary;
+  };
+  totalOriginalResourceAmount: number;
+  totalRestDeduction: number;
+  totalNetResourceAmount: number;
+}
+

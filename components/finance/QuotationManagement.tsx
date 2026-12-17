@@ -25,6 +25,12 @@ import {
   QuotationItem,
 } from "../../lib/types";
 import { quotationSeed } from "../../lib/dummy-data/mock-data";
+import {
+  computeFlexibleCostSubtotal,
+  normalizeFlexibleCostItems,
+  round2,
+} from "../../lib/project-logic";
+import { FlexibleCostSection } from "../production/FlexibleCostSection";
 import { PageHeader } from "../common/PageHeader";
 
 // ─── types ────────────────────────────────────────────────────────────────────
@@ -49,12 +55,29 @@ const today = () =>
     year: "numeric",
   });
 
-const usd = (value: number) =>
-  "$" +
-  value.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+const formatQuoteMoney = (value: number, currency: "USD" | "AFN" = "USD") => {
+  const num = Number.isFinite(value) ? value : 0;
+  if (currency === "AFN") {
+    return `AFN ${Math.round(num).toLocaleString("en-US")}`;
+  }
+  return (
+    "$" +
+    num.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  );
+};
+
+const usd = (value: number) => formatQuoteMoney(value, "USD");
+
+function restPeriodLabel(restDays?: number): string {
+  const days = Math.max(0, Math.floor(Number(restDays) || 0));
+  if (days > 0) {
+    return `Rest Period Deduction – ${days} ${days === 1 ? "Day" : "Days"}`;
+  }
+  return "Rest Period Deduction";
+}
 
 function itemTemplate(index = 1): QuotationItem {
   return {
@@ -84,13 +107,27 @@ function enrich(quotation: Quotation): Quotation {
     (sum, item) => sum + item.quantity * item.days * item.unitPrice,
     0,
   );
+  const restDeductionAmount = Math.max(0, quotation.restDeductionAmount ?? 0);
   const discount = quotation.discount ?? 0;
   const discountAmount =
     quotation.discountType === "percentage"
-      ? subtotal * (discount / 100)
+      ? Math.max(0, subtotal - restDeductionAmount) * (discount / 100)
       : discount;
   const mediaRights = quotation.mediaRights ?? 0;
-  const total = Math.max(0, subtotal - discountAmount + mediaRights);
+  const additionalFees = quotation.additionalFees ?? 0;
+  const taxAmount = quotation.taxAmount ?? 0;
+  const logisticsCosts = normalizeFlexibleCostItems(quotation.logisticsCosts);
+  const logisticsCostSubtotal = computeFlexibleCostSubtotal(logisticsCosts);
+  const additionalCosts = normalizeFlexibleCostItems(quotation.additionalCosts);
+  const additionalCostSubtotal = computeFlexibleCostSubtotal(additionalCosts);
+  const total = round2(
+    Math.max(
+      0,
+      subtotal - restDeductionAmount - discountAmount + mediaRights + additionalFees + taxAmount,
+    ) +
+      logisticsCostSubtotal +
+      additionalCostSubtotal,
+  );
   return {
     ...quotation,
     quotationDate: quotation.quotationDate ?? quotation.submitted,
@@ -102,8 +139,15 @@ function enrich(quotation: Quotation): Quotation {
     warranty: quotation.warranty ?? "N/A",
     items,
     subtotal,
+    restDeductionAmount,
     discount: discountAmount,
     mediaRights,
+    additionalFees,
+    taxAmount,
+    logisticsCosts,
+    logisticsCostSubtotal,
+    additionalCosts,
+    additionalCostSubtotal,
     total,
     history: quotation.history ?? [
       {
@@ -283,7 +327,7 @@ function QuotationList({
 
             {/* Amount */}
             <span className="qtn-amount-cell">
-              {quotation ? usd(quotation.total ?? 0) : "—"}
+              {quotation ? formatQuoteMoney(quotation.total ?? 0, quotation.currency ?? project.currency) : "—"}
             </span>
 
             {/* Status */}
@@ -751,8 +795,16 @@ function QuotationForm({
             <div className="quotation-summary-form">
               <span>
                 Subtotal
-                <strong>{usd(quotation.subtotal ?? 0)}</strong>
+                <strong>{formatQuoteMoney(quotation.subtotal ?? 0, quotation.currency)}</strong>
               </span>
+              {((quotation.restDeductionAmount ?? 0) > 0 || (quotation.restDays ?? 0) > 0) && (
+                <span>
+                  {restPeriodLabel(quotation.restDays)}
+                  <strong>
+                    -{formatQuoteMoney(quotation.restDeductionAmount ?? 0, quotation.currency)}
+                  </strong>
+                </span>
+              )}
               <label>
                 Discount
                 <input
@@ -772,7 +824,7 @@ function QuotationForm({
                   })
                 }
               >
-                <option value="fixed">USD fixed</option>
+                <option value="fixed">{quotation.currency ?? "USD"} fixed</option>
                 <option value="percentage">Percentage</option>
               </select>
               <label>
@@ -786,9 +838,39 @@ function QuotationForm({
                   }
                 />
               </label>
+              {(quotation.additionalFees ?? 0) > 0 && (
+                <span>
+                  Additional Fees
+                  <strong>{formatQuoteMoney(quotation.additionalFees ?? 0, quotation.currency)}</strong>
+                </span>
+              )}
+              {(quotation.taxAmount ?? 0) > 0 && (
+                <span>
+                  Tax
+                  <strong>{formatQuoteMoney(quotation.taxAmount ?? 0, quotation.currency)}</strong>
+                </span>
+              )}
+              <span>
+                Logistics Cost Subtotal
+                <strong>
+                  {formatQuoteMoney(
+                    computeFlexibleCostSubtotal(quotation.logisticsCosts),
+                    quotation.currency,
+                  )}
+                </strong>
+              </span>
+              <span>
+                Additional Cost Subtotal
+                <strong>
+                  {formatQuoteMoney(
+                    computeFlexibleCostSubtotal(quotation.additionalCosts),
+                    quotation.currency,
+                  )}
+                </strong>
+              </span>
               <div className="grand-total-field">
                 Grand Total
-                <strong>{usd(quotation.total ?? 0)}</strong>
+                <strong>{formatQuoteMoney(quotation.total ?? 0, quotation.currency)}</strong>
               </div>
             </div>
           </section>
@@ -930,6 +1012,44 @@ function QuotationForm({
           </div>
         </section>
 
+        <section className="panel quotation-items-card">
+          <FlexibleCostSection
+            sectionKey="logistics"
+            title="Logistics Cost"
+            description="Add unlimited logistics expense items with custom names and costs (e.g., Accommodation, Visa Fees, Air Tickets, Transportation, Food)."
+            namePlaceholder="Enter logistics expense name (e.g., Accommodation, Visa Fees, Air Tickets...)"
+            subtotalLabel="Logistics Cost Subtotal"
+            currency={quotation.currency ?? project.currency ?? "USD"}
+            items={quotation.logisticsCosts ?? []}
+            onChange={(nextItems) =>
+              update({
+                logisticsCosts: nextItems,
+                logisticsCostSubtotal: computeFlexibleCostSubtotal(nextItems),
+              })
+            }
+            formatMoney={formatQuoteMoney}
+          />
+        </section>
+
+        <section className="panel quotation-items-card">
+          <FlexibleCostSection
+            sectionKey="additional"
+            title="Additional Cost"
+            description="Add unlimited additional cost items with custom names and costs (e.g., Setup Cost, Security Charges, Internet Charges, or any custom expense)."
+            namePlaceholder="Enter additional cost name (e.g., Setup Cost, Security Charges, Internet Charges...)"
+            subtotalLabel="Additional Cost Subtotal"
+            currency={quotation.currency ?? project.currency ?? "USD"}
+            items={quotation.additionalCosts ?? []}
+            onChange={(nextItems) =>
+              update({
+                additionalCosts: nextItems,
+                additionalCostSubtotal: computeFlexibleCostSubtotal(nextItems),
+              })
+            }
+            formatMoney={formatQuoteMoney}
+          />
+        </section>
+
         <div className="quotation-form-footer">
           <p>Note: The above rates correspond to the cost for one day.</p>
           <div className="quotation-form-actions">
@@ -967,6 +1087,32 @@ export function QuotationPreview({
   project: Project;
 }) {
   const items = quotation.items ?? [];
+  const curr = quotation.currency ?? project.currency ?? "USD";
+  const restDeduction = Math.max(0, quotation.restDeductionAmount ?? 0);
+  const restDays = quotation.restDays ?? project.restDays ?? 0;
+  const showRestRow = restDeduction > 0 || restDays > 0;
+  const additionalFees = Math.max(0, quotation.additionalFees ?? 0);
+  const showFeesRow = additionalFees > 0;
+  const taxAmount = Math.max(0, quotation.taxAmount ?? 0);
+  const showTaxRow = taxAmount > 0;
+  const logisticsCosts = normalizeFlexibleCostItems(
+    quotation.logisticsCosts?.length ? quotation.logisticsCosts : project.logisticsCosts,
+  );
+  const logisticsCostSubtotal = computeFlexibleCostSubtotal(logisticsCosts);
+  const additionalCosts = normalizeFlexibleCostItems(
+    quotation.additionalCosts?.length ? quotation.additionalCosts : project.additionalCosts,
+  );
+  const additionalCostSubtotal = computeFlexibleCostSubtotal(additionalCosts);
+  const showLogisticsRows = logisticsCosts.length > 0;
+  const showAdditionalCostRows = additionalCosts.length > 0;
+  const summaryRowCount =
+    4 +
+    (showRestRow ? 1 : 0) +
+    (showFeesRow ? 1 : 0) +
+    (showTaxRow ? 1 : 0) +
+    (showLogisticsRows ? logisticsCosts.length + 1 : 0) +
+    (showAdditionalCostRows ? additionalCosts.length + 1 : 0);
+
   return (
     <article className="quotation-paper">
       <header className="quotation-paper-header">
@@ -1025,8 +1171,8 @@ export function QuotationPreview({
             <th>Description</th>
             <th>Qty</th>
             <th>Days</th>
-            <th>Unit Price (in USD)</th>
-            <th>Total Price (in USD)</th>
+            <th>Unit Price (in {curr})</th>
+            <th>Total Price (in {curr})</th>
           </tr>
         </thead>
         <tbody>
@@ -1036,30 +1182,76 @@ export function QuotationPreview({
               <td>{item.description || "—"}</td>
               <td>{item.quantity}</td>
               <td>{item.days}</td>
-              <td>{usd(item.unitPrice)}</td>
-              <td>{usd(item.quantity * item.days * item.unitPrice)}</td>
+              <td>{formatQuoteMoney(item.unitPrice, curr)}</td>
+              <td>{formatQuoteMoney(item.quantity * item.days * item.unitPrice, curr)}</td>
             </tr>
           ))}
           <tr className="quotation-paper-summary">
-            <td colSpan={4} rowSpan={4}>
+            <td colSpan={4} rowSpan={summaryRowCount}>
               Note:{" "}
               {quotation.notes ||
                 "The above rates correspond to the cost for one day."}
             </td>
             <td>SubTotal</td>
-            <td>{usd(quotation.subtotal ?? 0)}</td>
+            <td>{formatQuoteMoney(quotation.subtotal ?? 0, curr)}</td>
           </tr>
+          {showRestRow && (
+            <tr className="quotation-paper-summary">
+              <td>{restPeriodLabel(restDays)}</td>
+              <td>-{formatQuoteMoney(restDeduction, curr)}</td>
+            </tr>
+          )}
           <tr className="quotation-paper-summary">
             <td>Discount</td>
-            <td>{usd(quotation.discount ?? 0)}</td>
+            <td>{formatQuoteMoney(quotation.discount ?? 0, curr)}</td>
           </tr>
           <tr className="quotation-paper-summary">
             <td>Media Rights</td>
-            <td>{usd(quotation.mediaRights ?? 0)}</td>
+            <td>{formatQuoteMoney(quotation.mediaRights ?? 0, curr)}</td>
           </tr>
+          {showFeesRow && (
+            <tr className="quotation-paper-summary">
+              <td>Additional Fees</td>
+              <td>{formatQuoteMoney(additionalFees, curr)}</td>
+            </tr>
+          )}
+          {showTaxRow && (
+            <tr className="quotation-paper-summary">
+              <td>Tax</td>
+              <td>{formatQuoteMoney(taxAmount, curr)}</td>
+            </tr>
+          )}
+          {showLogisticsRows && (
+            <>
+              {logisticsCosts.map((item) => (
+                <tr key={item.id} className="quotation-paper-summary">
+                  <td>Logistics — {item.name}</td>
+                  <td>{formatQuoteMoney(item.cost, curr)}</td>
+                </tr>
+              ))}
+              <tr className="quotation-paper-summary">
+                <td><strong>Logistics Cost Subtotal</strong></td>
+                <td><strong>{formatQuoteMoney(logisticsCostSubtotal, curr)}</strong></td>
+              </tr>
+            </>
+          )}
+          {showAdditionalCostRows && (
+            <>
+              {additionalCosts.map((item) => (
+                <tr key={item.id} className="quotation-paper-summary">
+                  <td>Additional — {item.name}</td>
+                  <td>{formatQuoteMoney(item.cost, curr)}</td>
+                </tr>
+              ))}
+              <tr className="quotation-paper-summary">
+                <td><strong>Additional Cost Subtotal</strong></td>
+                <td><strong>{formatQuoteMoney(additionalCostSubtotal, curr)}</strong></td>
+              </tr>
+            </>
+          )}
           <tr className="quotation-paper-summary grand">
             <td>Grand Total</td>
-            <td>{usd(quotation.total ?? 0)}</td>
+            <td>{formatQuoteMoney(quotation.total ?? 0, curr)}</td>
           </tr>
         </tbody>
       </table>
@@ -1110,6 +1302,19 @@ export function QuotationManagement({
     });
     return [...generated, ...seeded];
   });
+
+  useEffect(() => {
+    if (!additionalQuotations.length) return;
+    setQuotations((prev) => {
+      const byProjectId = new Map<string, Quotation>();
+      for (const q of prev) byProjectId.set(q.projectId, q);
+      for (const q of additionalQuotations) {
+        byProjectId.set(q.projectId, enrich({ ...q }));
+      }
+      return Array.from(byProjectId.values());
+    });
+  }, [additionalQuotations]);
+
   const [view, setView] = useState<View>("list");
   const [filter, setFilter] = useState<Filter>("All");
   const [query, setQuery] = useState("");

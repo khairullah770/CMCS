@@ -5,7 +5,12 @@ import {
   ProjectResourceType,
   ProjectUnitType,
   ResourceConflictItem,
+  RestPeriodBreakdown,
+  RestPeriodInput,
+  RestPeriodSectionKey,
+  RestPeriodSectionSummary,
 } from "./project-types";
+import type { FlexibleCostItem } from "./types";
 import { CrewStaffMember, ProjectCrewAllocation } from "./crew-types";
 import {
   EquipmentBooking,
@@ -20,6 +25,38 @@ import { ChinarService, ServiceAllocation } from "./services-types";
 
 export function round2(value: number): number {
   return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+export function normalizeFlexibleCostItems(
+  items?: ReadonlyArray<{ id?: string; name?: string; cost?: number }> | null,
+): FlexibleCostItem[] {
+  if (!Array.isArray(items)) return [];
+  const normalized: FlexibleCostItem[] = [];
+  for (let idx = 0; idx < items.length; idx++) {
+    const raw = items[idx];
+    if (!raw || typeof raw !== "object") continue;
+    const name = String(raw.name ?? "").trim();
+    if (!name) continue;
+    const numericCost = Number(raw.cost);
+    const cost = Number.isFinite(numericCost) ? round2(Math.max(0, numericCost)) : 0;
+    const id = String(raw.id ?? "").trim() || `fc-${idx + 1}`;
+    normalized.push({ id, name, cost });
+  }
+  return normalized;
+}
+
+export function computeFlexibleCostSubtotal(
+  items?: ReadonlyArray<{ cost?: number }> | null,
+): number {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  let total = 0;
+  for (const item of items) {
+    const numeric = Number(item?.cost);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      total += numeric;
+    }
+  }
+  return round2(total);
 }
 
 /**
@@ -124,6 +161,174 @@ export function computeAllocationLineTotals(
   };
 }
 
+export function classifyAllocationRestSection(
+  line: Pick<ProjectResourceAllocation, "resourceType" | "resourceSource">,
+): RestPeriodSectionKey | null {
+  if (line.resourceType === "Equipment") {
+    if (line.resourceSource === "SupplierCatalog") {
+      return "externalEquipment";
+    }
+    if (
+      line.resourceSource === "InternalEquipment" ||
+      line.resourceSource === "EquipmentKit"
+    ) {
+      return "internalEquipment";
+    }
+    return "internalEquipment";
+  }
+  if (line.resourceType === "Staff") {
+    if (line.resourceSource === "CrewStaff") {
+      return "externalStaff";
+    }
+    if (line.resourceSource === "InternalEmployee") {
+      return "internalEmployees";
+    }
+    return "externalStaff";
+  }
+  return null;
+}
+
+export function sanitizeRestPercent(value: number | undefined): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return round2(Math.min(100, Math.max(0, numeric)));
+}
+
+export function sanitizeRestDays(value: number | undefined): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.max(0, Math.floor(numeric));
+}
+
+/**
+ * Pure, deterministic Rest Period Deduction calculator across the 4 independent resource categories:
+ * - A. Internal Equipment (InternalEquipment, EquipmentKit)
+ * - B. External Equipment (SupplierCatalog)
+ * - C. Internal Employees (InternalEmployee)
+ * - D. External Staff / Crew / Freelancers (CrewStaff)
+ *
+ * Formula per section:
+ *   Rest Deduction = Section Client Selling Amount * (Rest Percentage / 100)
+ *   Net Amount = Section Client Selling Amount - Rest Deduction
+ * Note: Rest Days is strictly manual metadata for quotation display and NEVER multiplies into financial math.
+ */
+export function calculateRestPeriodBreakdown(params: {
+  allocations: ProjectResourceAllocation[];
+  currency: ProjectCurrency;
+  exchangeRate: number;
+  restDays?: number;
+  internalEquipmentRestPercent?: number;
+  externalEquipmentRestPercent?: number;
+  internalEmployeesRestPercent?: number;
+  externalStaffRestPercent?: number;
+}): RestPeriodBreakdown {
+  const { allocations, currency, exchangeRate } = params;
+  const activeLines = allocations.filter(
+    (a) => a.bookingStatus !== "Released" && a.bookingStatus !== "Cancelled",
+  );
+
+  const buckets: Record<
+    RestPeriodSectionKey,
+    { label: string; names: string[]; functions: string[]; originalSelling: number; percent: number }
+  > = {
+    internalEquipment: {
+      label: "Internal Equipment",
+      names: [],
+      functions: [],
+      originalSelling: 0,
+      percent: sanitizeRestPercent(params.internalEquipmentRestPercent),
+    },
+    externalEquipment: {
+      label: "External Equipment",
+      names: [],
+      functions: [],
+      originalSelling: 0,
+      percent: sanitizeRestPercent(params.externalEquipmentRestPercent),
+    },
+    internalEmployees: {
+      label: "Internal Employees",
+      names: [],
+      functions: [],
+      originalSelling: 0,
+      percent: sanitizeRestPercent(params.internalEmployeesRestPercent),
+    },
+    externalStaff: {
+      label: "External Staff / Crew / Freelancers",
+      names: [],
+      functions: [],
+      originalSelling: 0,
+      percent: sanitizeRestPercent(params.externalStaffRestPercent),
+    },
+  };
+
+  for (const line of activeLines) {
+    const key = classifyAllocationRestSection(line);
+    if (!key) continue;
+    const totals = computeAllocationLineTotals(line, currency, exchangeRate);
+    buckets[key].names.push(line.resourceLabel);
+    if (line.assignedFunction) {
+      buckets[key].functions.push(line.assignedFunction);
+    }
+    buckets[key].originalSelling = round2(buckets[key].originalSelling + totals.lineSellingProject);
+  }
+
+  const buildSection = (key: RestPeriodSectionKey): RestPeriodSectionSummary => {
+    const bucket = buckets[key];
+    const originalSelling = round2(bucket.originalSelling);
+    const restPercent = bucket.percent;
+    const restDeduction = round2(originalSelling * (restPercent / 100));
+    const netAmount = round2(Math.max(0, originalSelling - restDeduction));
+    return {
+      key,
+      label: bucket.label,
+      assignedCount: bucket.names.length,
+      assignedResourceNames: bucket.names,
+      assignedFunctions: bucket.functions,
+      originalSelling,
+      restPercent,
+      restDeduction,
+      netAmount,
+    };
+  };
+
+  const internalEquipment = buildSection("internalEquipment");
+  const externalEquipment = buildSection("externalEquipment");
+  const internalEmployees = buildSection("internalEmployees");
+  const externalStaff = buildSection("externalStaff");
+
+  const totalOriginalResourceAmount = round2(
+    internalEquipment.originalSelling +
+      externalEquipment.originalSelling +
+      internalEmployees.originalSelling +
+      externalStaff.originalSelling,
+  );
+  const totalRestDeduction = round2(
+    internalEquipment.restDeduction +
+      externalEquipment.restDeduction +
+      internalEmployees.restDeduction +
+      externalStaff.restDeduction,
+  );
+  const totalNetResourceAmount = round2(
+    internalEquipment.netAmount +
+      externalEquipment.netAmount +
+      internalEmployees.netAmount +
+      externalStaff.netAmount,
+  );
+
+  return {
+    restDays: sanitizeRestDays(params.restDays),
+    sections: {
+      internalEquipment,
+      externalEquipment,
+      internalEmployees,
+      externalStaff,
+    },
+    totalOriginalResourceAmount,
+    totalRestDeduction,
+    totalNetResourceAmount,
+  };
+}
+
 export interface ProjectFinancialSummary {
   currency: ProjectCurrency;
   exchangeRate: number;
@@ -133,11 +338,21 @@ export interface ProjectFinancialSummary {
   copyrightsCost: number;
   suppliesCost: number;
   totalCost: number;
+  originalStaffSelling: number;
+  originalEquipmentSelling: number;
+  staffRestDeduction: number;
+  equipmentRestDeduction: number;
   staffSelling: number;
   equipmentSelling: number;
   servicesSelling: number;
   copyrightsSelling: number;
   suppliesSelling: number;
+  originalResourceSelling: number;
+  restDeductionAmount: number;
+  netResourceSelling: number;
+  restDays: number;
+  restPeriod: RestPeriodBreakdown;
+  originalGrossSelling: number;
   grossSelling: number;
   discountPercent: number;
   discountAmount: number;
@@ -146,6 +361,11 @@ export interface ProjectFinancialSummary {
   totalWithFees: number;
   taxPercent: number;
   taxAmount: number;
+  existingSectionsTotal: number;
+  logisticsCosts: FlexibleCostItem[];
+  logisticsCostSubtotal: number;
+  additionalCosts: FlexibleCostItem[];
+  additionalCostSubtotal: number;
   quotedTotal: number;
   estimatedProfit: number;
   profitMarginPercent: number;
@@ -162,6 +382,9 @@ export function calculateProjectFinancials(params: {
   additionalCopyrightsSelling?: number;
   additionalSuppliesCost?: number;
   additionalSuppliesSelling?: number;
+  restPeriod?: RestPeriodInput;
+  logisticsCosts?: FlexibleCostItem[];
+  additionalCosts?: FlexibleCostItem[];
 }): ProjectFinancialSummary {
   const {
     allocations,
@@ -174,6 +397,9 @@ export function calculateProjectFinancials(params: {
     additionalCopyrightsSelling = 0,
     additionalSuppliesCost = 0,
     additionalSuppliesSelling = 0,
+    restPeriod,
+    logisticsCosts: rawLogisticsCosts,
+    additionalCosts: rawAdditionalCosts,
   } = params;
 
   const activeLines = allocations.filter(
@@ -183,23 +409,52 @@ export function calculateProjectFinancials(params: {
   let staffCost = 0;
   let equipmentCost = 0;
   let servicesCost = 0;
-  let staffSelling = 0;
-  let equipmentSelling = 0;
+  let originalStaffSelling = 0;
+  let originalEquipmentSelling = 0;
   let servicesSelling = 0;
 
   for (const line of activeLines) {
     const totals = computeAllocationLineTotals(line, currency, exchangeRate);
     if (line.resourceType === "Staff") {
       staffCost += totals.lineCostProject;
-      staffSelling += totals.lineSellingProject;
+      originalStaffSelling += totals.lineSellingProject;
     } else if (line.resourceType === "Equipment") {
       equipmentCost += totals.lineCostProject;
-      equipmentSelling += totals.lineSellingProject;
+      originalEquipmentSelling += totals.lineSellingProject;
     } else {
       servicesCost += totals.lineCostProject;
       servicesSelling += totals.lineSellingProject;
     }
   }
+
+  const restPeriodBreakdown = calculateRestPeriodBreakdown({
+    allocations: activeLines,
+    currency,
+    exchangeRate,
+    restDays: restPeriod?.restDays,
+    internalEquipmentRestPercent: restPeriod?.internalEquipmentRestPercent,
+    externalEquipmentRestPercent: restPeriod?.externalEquipmentRestPercent,
+    internalEmployeesRestPercent: restPeriod?.internalEmployeesRestPercent,
+    externalStaffRestPercent: restPeriod?.externalStaffRestPercent,
+  });
+
+  const staffRestDeduction = round2(
+    restPeriodBreakdown.sections.internalEmployees.restDeduction +
+      restPeriodBreakdown.sections.externalStaff.restDeduction,
+  );
+  const equipmentRestDeduction = round2(
+    restPeriodBreakdown.sections.internalEquipment.restDeduction +
+      restPeriodBreakdown.sections.externalEquipment.restDeduction,
+  );
+
+  const staffSelling = round2(
+    restPeriodBreakdown.sections.internalEmployees.netAmount +
+      restPeriodBreakdown.sections.externalStaff.netAmount,
+  );
+  const equipmentSelling = round2(
+    restPeriodBreakdown.sections.internalEquipment.netAmount +
+      restPeriodBreakdown.sections.externalEquipment.netAmount,
+  );
 
   const copyrightsCost = round2(Math.max(0, additionalCopyrightsCost));
   const copyrightsSelling = round2(Math.max(0, additionalCopyrightsSelling));
@@ -209,6 +464,14 @@ export function calculateProjectFinancials(params: {
   const totalCost = round2(
     staffCost + equipmentCost + servicesCost + copyrightsCost + suppliesCost,
   );
+  const originalGrossSelling = round2(
+    originalStaffSelling +
+      originalEquipmentSelling +
+      servicesSelling +
+      copyrightsSelling +
+      suppliesSelling,
+  );
+  // Staff and Equipment already reflect their Rest Period deductions; do NOT subtract restDeductionAmount again.
   const grossSelling = round2(
     staffSelling +
       equipmentSelling +
@@ -224,7 +487,17 @@ export function calculateProjectFinancials(params: {
   const totalWithFees = round2(subtotalWithoutFees + cleanFees);
   const cleanTaxPct = Math.max(0, Number(taxPercent) || 0);
   const taxAmount = round2(totalWithFees * (cleanTaxPct / 100));
-  const quotedTotal = round2(totalWithFees + taxAmount);
+  const existingSectionsTotal = round2(totalWithFees + taxAmount);
+
+  const logisticsCosts = normalizeFlexibleCostItems(rawLogisticsCosts);
+  const logisticsCostSubtotal = computeFlexibleCostSubtotal(logisticsCosts);
+  const additionalCosts = normalizeFlexibleCostItems(rawAdditionalCosts);
+  const additionalCostSubtotal = computeFlexibleCostSubtotal(additionalCosts);
+
+  // Grand Total = Existing Cost Sections + Logistics Cost Subtotal + Additional Cost Subtotal
+  const quotedTotal = round2(
+    existingSectionsTotal + logisticsCostSubtotal + additionalCostSubtotal,
+  );
   const estimatedProfit = round2(totalWithFees - totalCost);
   const profitMarginPercent =
     totalWithFees > 0 ? round2((estimatedProfit / totalWithFees) * 100) : 0;
@@ -238,11 +511,21 @@ export function calculateProjectFinancials(params: {
     copyrightsCost,
     suppliesCost,
     totalCost,
-    staffSelling: round2(staffSelling),
-    equipmentSelling: round2(equipmentSelling),
+    originalStaffSelling: round2(originalStaffSelling),
+    originalEquipmentSelling: round2(originalEquipmentSelling),
+    staffRestDeduction,
+    equipmentRestDeduction,
+    staffSelling,
+    equipmentSelling,
     servicesSelling: round2(servicesSelling),
     copyrightsSelling,
     suppliesSelling,
+    originalResourceSelling: restPeriodBreakdown.totalOriginalResourceAmount,
+    restDeductionAmount: restPeriodBreakdown.totalRestDeduction,
+    netResourceSelling: restPeriodBreakdown.totalNetResourceAmount,
+    restDays: restPeriodBreakdown.restDays,
+    restPeriod: restPeriodBreakdown,
+    originalGrossSelling,
     grossSelling,
     discountPercent: cleanDiscountPct,
     discountAmount,
@@ -251,6 +534,11 @@ export function calculateProjectFinancials(params: {
     totalWithFees,
     taxPercent: cleanTaxPct,
     taxAmount,
+    existingSectionsTotal,
+    logisticsCosts,
+    logisticsCostSubtotal,
+    additionalCosts,
+    additionalCostSubtotal,
     quotedTotal,
     estimatedProfit,
     profitMarginPercent,

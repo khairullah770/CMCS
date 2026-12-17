@@ -417,27 +417,34 @@ export function FinanceDashboard({
           <ResponsiveContainer width="100%" height={220}>
             <AreaChart
               data={monthlyRevenue}
-              margin={{ top: 4, right: 8, left: 0, bottom: 0 }}
+              margin={{ top: 6, right: 10, left: 0, bottom: 0 }}
             >
               <defs>
                 <linearGradient id="gradRev" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.15} />
+                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.22} />
                   <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="gradExp" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.12} />
+                  <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.16} />
                   <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid
                 strokeDasharray="3 3"
                 vertical={false}
-                stroke="#edf1f6"
+                stroke="#f1f5f9"
               />
-              <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+              <XAxis
+                dataKey="month"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: "#64748b" }}
+              />
               <YAxis
+                axisLine={false}
+                tickLine={false}
                 tickFormatter={(v) => `$${v / 1000}k`}
-                tick={{ fontSize: 11 }}
+                tick={{ fontSize: 11, fill: "#64748b" }}
               />
               <Tooltip
                 formatter={(v: unknown) =>
@@ -450,7 +457,8 @@ export function FinanceDashboard({
                 name="Revenue"
                 stroke="#2563eb"
                 fill="url(#gradRev)"
-                strokeWidth={2}
+                strokeWidth={2.25}
+                activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
               />
               <Area
                 type="monotone"
@@ -459,6 +467,7 @@ export function FinanceDashboard({
                 stroke="#f59e0b"
                 fill="url(#gradExp)"
                 strokeWidth={2}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: "#ffffff" }}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -492,7 +501,9 @@ export function FinanceDashboard({
                 nameKey="name"
                 innerRadius={52}
                 outerRadius={74}
-                paddingAngle={3}
+                paddingAngle={4}
+                cornerRadius={5}
+                stroke="none"
               >
                 {paymentBreakdown.map((entry) => (
                   <Cell key={entry.name} fill={entry.color} />
@@ -534,18 +545,22 @@ export function FinanceDashboard({
               <CartesianGrid
                 strokeDasharray="3 3"
                 horizontal={false}
-                stroke="#edf1f6"
+                stroke="#f1f5f9"
               />
               <XAxis
                 type="number"
+                axisLine={false}
+                tickLine={false}
                 tickFormatter={(v) => `$${v / 1000}k`}
-                tick={{ fontSize: 11 }}
+                tick={{ fontSize: 11, fill: "#64748b" }}
               />
               <YAxis
                 type="category"
                 dataKey="category"
                 width={108}
-                tick={{ fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: "#64748b" }}
               />
               <Tooltip
                 formatter={(v: unknown) =>
@@ -556,7 +571,7 @@ export function FinanceDashboard({
                 dataKey="amount"
                 name="Amount"
                 fill="#2563eb"
-                radius={[0, 3, 3, 0]}
+                radius={[0, 6, 6, 0]}
               />
             </BarChart>
           </ResponsiveContainer>

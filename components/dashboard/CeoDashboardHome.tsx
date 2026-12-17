@@ -336,30 +336,30 @@ export function CeoDashboardHome({
                     <stop
                       offset="5%"
                       stopColor="#2563eb"
-                      stopOpacity={0.18}
+                      stopOpacity={0.22}
                     />
                     <stop
                       offset="95%"
                       stopColor="#2563eb"
-                      stopOpacity={0}
+                      stopOpacity={0.0}
                     />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
                   vertical={false}
-                  stroke="#eef1f5"
+                  stroke="#f1f5f9"
                   strokeDasharray="3 3"
                 />
                 <XAxis
                   dataKey="month"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 11, fill: "#8e9aad" }}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
                 />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 10, fill: "#8e9aad" }}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
                   tickFormatter={(v) => `$${v}k`}
                 />
                 <Tooltip
@@ -372,8 +372,9 @@ export function CeoDashboardHome({
                   type="monotone"
                   dataKey="revenue"
                   stroke="#2563eb"
-                  strokeWidth={2.5}
+                  strokeWidth={2.25}
                   fill="url(#ceoRevGrad)"
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
                 />
                 <Line
                   type="monotone"
@@ -381,6 +382,7 @@ export function CeoDashboardHome({
                   stroke="#f59e0b"
                   strokeWidth={2}
                   dot={false}
+                  activeDot={{ r: 4, strokeWidth: 2, stroke: "#ffffff" }}
                 />
               </AreaChart>
             ) : (
@@ -388,17 +390,17 @@ export function CeoDashboardHome({
                 data={projectPerformance}
                 margin={{ top: 4, right: 8, left: 0, bottom: 0 }}
               >
-                <CartesianGrid vertical={false} stroke="#eef1f5" />
+                <CartesianGrid vertical={false} stroke="#f1f5f9" strokeDasharray="3 3" />
                 <XAxis
                   dataKey="month"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 11, fill: "#8e9aad" }}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
                 />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 10, fill: "#8e9aad" }}
+                  tick={{ fontSize: 11, fill: "#64748b" }}
                 />
                 <Tooltip />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
@@ -406,13 +408,13 @@ export function CeoDashboardHome({
                   dataKey="completed"
                   name="Completed"
                   fill="#2563eb"
-                  radius={[4, 4, 0, 0]}
+                  radius={[6, 6, 0, 0]}
                 />
                 <Bar
                   dataKey="onHold"
                   name="On hold"
                   fill="#f59e0b"
-                  radius={[4, 4, 0, 0]}
+                  radius={[6, 6, 0, 0]}
                 />
               </BarChart>
             )}
@@ -437,7 +439,9 @@ export function CeoDashboardHome({
                   nameKey="name"
                   innerRadius={52}
                   outerRadius={75}
-                  paddingAngle={3}
+                  paddingAngle={4}
+                  cornerRadius={5}
+                  stroke="none"
                 >
                   {projectStatus.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />

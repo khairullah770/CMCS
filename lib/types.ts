@@ -28,6 +28,12 @@ export type ProjectApprovalStatus =
   | "Changes Requested"
   | "Rejected";
 
+export type FlexibleCostItem = {
+  id: string;
+  name: string;
+  cost: number;
+};
+
 export type ProjectProgressStatus = "Upcoming" | "In Progress" | "Completed";
 
 export type Project = {
@@ -76,6 +82,18 @@ export type Project = {
   internalNotes?: string;
   financialNotes?: string;
   specialInstructions?: string;
+  restDays?: number;
+  internalEquipmentRestPercent?: number;
+  externalEquipmentRestPercent?: number;
+  internalEmployeesRestPercent?: number;
+  externalStaffRestPercent?: number;
+  originalResourceSellingAmount?: number;
+  restDeductionAmount?: number;
+  netResourceSellingAmount?: number;
+  logisticsCosts?: FlexibleCostItem[];
+  logisticsCostSubtotal?: number;
+  additionalCosts?: FlexibleCostItem[];
+  additionalCostSubtotal?: number;
   quotationId?: string;
   revisionComments?: string[];
   submissionHistory?: { date: string; status: string; actor: string }[];
@@ -122,7 +140,13 @@ export type Client = {
   profileImage?: string;
 };
 
-export type TaskStatus = "Pending" | "In Progress" | "Completed";
+export type TaskStatus =
+  | "Pending"
+  | "In Progress"
+  | "Under Review"
+  | "Changes Requested"
+  | "Completed"
+  | "Rejected";
 
 export type EmployeeTask = {
   id: string;
@@ -132,7 +156,7 @@ export type EmployeeTask = {
   dueDate: string;
   status: TaskStatus;
   progress: number;
-  priority: "Low" | "Medium" | "High";
+  priority: "Low" | "Medium" | "High" | "Urgent";
   assignedTo: string;
 };
 
@@ -159,6 +183,10 @@ export type Notification = {
   time: string;
   kind: string;
   recipient: Role | "all";
+  recipientEmployeeId?: string;
+  recipientName?: string;
+  taskId?: string;
+  read?: boolean;
 };
 
 export type Quotation = {
@@ -189,6 +217,16 @@ export type Quotation = {
   discount?: number;
   discountType?: "fixed" | "percentage";
   notes?: string;
+  currency?: "USD" | "AFN";
+  restDays?: number;
+  restDeductionAmount?: number;
+  originalResourceSellingAmount?: number;
+  netResourceSellingAmount?: number;
+  additionalFees?: number;
+  logisticsCosts?: FlexibleCostItem[];
+  logisticsCostSubtotal?: number;
+  additionalCosts?: FlexibleCostItem[];
+  additionalCostSubtotal?: number;
 };
 
 export type QuotationItem = {

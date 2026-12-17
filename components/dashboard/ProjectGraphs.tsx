@@ -53,12 +53,12 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
           </div>
         </div>
         <ResponsiveContainer width="100%" height={190}>
-          <BarChart data={status}>
-            <CartesianGrid vertical={false} stroke="#edf1f6" />
-            <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+          <BarChart data={status} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid vertical={false} stroke="#f1f5f9" strokeDasharray="3 3" />
+            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} />
+            <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} />
             <Tooltip />
-            <Bar dataKey="projects" fill="#2563eb" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="projects" fill="#2563eb" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </article>
@@ -70,12 +70,12 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
           </div>
         </div>
         <ResponsiveContainer width="100%" height={190}>
-          <BarChart data={monthly}>
-            <CartesianGrid vertical={false} stroke="#edf1f6" />
-            <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+          <BarChart data={monthly} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid vertical={false} stroke="#f1f5f9" strokeDasharray="3 3" />
+            <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} />
+            <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} />
             <Tooltip />
-            <Bar dataKey="projects" fill="#2563eb" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="projects" fill="#2563eb" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </article>
@@ -87,12 +87,12 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
           </div>
         </div>
         <ResponsiveContainer width="100%" height={190}>
-          <BarChart data={completed}>
-            <CartesianGrid vertical={false} stroke="#edf1f6" />
-            <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+          <BarChart data={completed} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid vertical={false} stroke="#f1f5f9" strokeDasharray="3 3" />
+            <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} />
+            <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} />
             <Tooltip />
-            <Bar dataKey="completed" fill="#16a34a" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="completed" fill="#15803d" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </article>
@@ -104,17 +104,19 @@ export function ProjectGraphs({ projects }: { projects: Project[] }) {
           </div>
         </div>
         <ResponsiveContainer width="100%" height={190}>
-          <BarChart data={departments} layout="vertical">
-            <CartesianGrid horizontal={false} stroke="#edf1f6" />
-            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+          <BarChart data={departments} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
+            <CartesianGrid horizontal={false} stroke="#f1f5f9" strokeDasharray="3 3" />
+            <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} />
             <YAxis
               dataKey="department"
               type="category"
               width={75}
-              tick={{ fontSize: 11 }}
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11, fill: "#64748b" }}
             />
             <Tooltip />
-            <Bar dataKey="projects" fill="#2563eb" radius={[0, 4, 4, 0]} />
+            <Bar dataKey="projects" fill="#2563eb" radius={[0, 6, 6, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </article>

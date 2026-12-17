@@ -1079,6 +1079,26 @@ function AddEmployeeDialog({
       accountStatus: form.accountStatus,
       photo: photo || undefined,
     };
+    void fetch("/api/employees", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-cmcs-role": "admin",
+        "x-cmcs-actor": "System Administrator",
+      },
+      body: JSON.stringify({
+        employeeId: employee.employeeId,
+        name: employee.name,
+        firstName: employee.firstName,
+        email: employee.email,
+        role: employee.role,
+        designation: employee.designation,
+        department: employee.department,
+        employmentType: employee.employmentType,
+      }),
+    }).catch(() => {
+      // Directory local state still updated cleanly
+    });
     onCreate(employee);
   };
 

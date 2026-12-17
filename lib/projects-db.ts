@@ -11,7 +11,9 @@ import { deriveNextSequentialCode as deriveEqpSeq } from "./equipment-logic";
 import {
   calculateProjectFinancials,
   computeAllocationLineTotals,
+  computeFlexibleCostSubtotal,
   getServiceCapacity,
+  normalizeFlexibleCostItems,
   round2,
   validateProjectAllocations,
 } from "./project-logic";
@@ -29,7 +31,7 @@ import {
   ProjectsWorkspaceState,
   ResourceConflictItem,
 } from "./project-types";
-import { Client, Project, ProjectApprovalStatus, ProjectProgressStatus, Status } from "./types";
+import { Client, FlexibleCostItem, Project, ProjectApprovalStatus, ProjectProgressStatus, Status } from "./types";
 
 export class ProjectDomainError extends Error {
   status: number;
@@ -113,6 +115,10 @@ function buildInitialProjectsWorkspaceState(): ProjectsWorkspaceState {
       validity: p.validity ?? "One Month",
       country: p.country ?? "Afghanistan",
       city: p.city ?? "Kabul",
+      logisticsCosts: normalizeFlexibleCostItems(p.logisticsCosts),
+      logisticsCostSubtotal: computeFlexibleCostSubtotal(p.logisticsCosts),
+      additionalCosts: normalizeFlexibleCostItems(p.additionalCosts),
+      additionalCostSubtotal: computeFlexibleCostSubtotal(p.additionalCosts),
       quotationId: p.quotationId ?? `QTN-${p.id.replace("PRJ-", "")}`,
     };
   });
@@ -204,6 +210,24 @@ function mapProjectRow(r: any): Project {
     internalNotes: r.internal_notes ?? "",
     financialNotes: r.financial_notes ?? "",
     specialInstructions: r.special_instructions ?? "",
+    restDays: Number(r.rest_days ?? 0),
+    internalEquipmentRestPercent: Number(r.internal_equipment_rest_percent ?? 0),
+    externalEquipmentRestPercent: Number(r.external_equipment_rest_percent ?? 0),
+    internalEmployeesRestPercent: Number(r.internal_employees_rest_percent ?? 0),
+    externalStaffRestPercent: Number(r.external_staff_rest_percent ?? 0),
+    originalResourceSellingAmount: Number(r.original_resource_selling_amount ?? 0),
+    restDeductionAmount: Number(r.rest_deduction_amount ?? 0),
+    netResourceSellingAmount: Number(r.net_resource_selling_amount ?? 0),
+    logisticsCosts: normalizeFlexibleCostItems(Array.isArray(r.logistics_costs) ? r.logistics_costs : []),
+    logisticsCostSubtotal: Number(
+      r.logistics_cost_subtotal ??
+        computeFlexibleCostSubtotal(Array.isArray(r.logistics_costs) ? r.logistics_costs : []),
+    ),
+    additionalCosts: normalizeFlexibleCostItems(Array.isArray(r.additional_costs) ? r.additional_costs : []),
+    additionalCostSubtotal: Number(
+      r.additional_cost_subtotal ??
+        computeFlexibleCostSubtotal(Array.isArray(r.additional_costs) ? r.additional_costs : []),
+    ),
     quotationId: r.quotation_id ?? undefined,
     revisionComments: Array.isArray(r.revision_comments) ? r.revision_comments : [],
     submissionHistory: Array.isArray(r.submission_history) ? r.submission_history : [],
@@ -247,6 +271,21 @@ function mapAllocationRow(r: any): ProjectResourceAllocation {
 async function ensureProjectsPostgresSeeded() {
   if (pgSeedAttempted) return;
   pgSeedAttempted = true;
+  await query(`
+    ALTER TABLE projects
+      ADD COLUMN IF NOT EXISTS rest_days INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS internal_equipment_rest_percent NUMERIC(6, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS external_equipment_rest_percent NUMERIC(6, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS internal_employees_rest_percent NUMERIC(6, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS external_staff_rest_percent NUMERIC(6, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS original_resource_selling_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS rest_deduction_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS net_resource_selling_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS logistics_costs JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS logistics_cost_subtotal NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS additional_costs JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS additional_cost_subtotal NUMERIC(14, 2) NOT NULL DEFAULT 0
+  `).catch(() => {});
   const existing = await query<{ count: string }>("SELECT COUNT(*) AS count FROM projects");
   if (Number(existing[0]?.count ?? 0) > 0) return;
 
@@ -955,6 +994,13 @@ export interface UpsertProjectInput {
   internalNotes?: string;
   financialNotes?: string;
   specialInstructions?: string;
+  restDays?: number;
+  internalEquipmentRestPercent?: number;
+  externalEquipmentRestPercent?: number;
+  internalEmployeesRestPercent?: number;
+  externalStaffRestPercent?: number;
+  logisticsCosts?: FlexibleCostItem[];
+  additionalCosts?: FlexibleCostItem[];
   quotationId?: string;
   mode: "save_draft" | "submit" | "update";
   allocations: UpsertProjectAllocationInput[];
@@ -1202,6 +1248,15 @@ export async function upsertProjectWithAllocations(
       additionalCopyrightsSelling: input.additionalCopyrightsSelling ?? 0,
       additionalSuppliesCost: input.additionalSuppliesCost ?? 0,
       additionalSuppliesSelling: input.additionalSuppliesSelling ?? 0,
+      restPeriod: {
+        restDays: input.restDays ?? 0,
+        internalEquipmentRestPercent: input.internalEquipmentRestPercent ?? 0,
+        externalEquipmentRestPercent: input.externalEquipmentRestPercent ?? 0,
+        internalEmployeesRestPercent: input.internalEmployeesRestPercent ?? 0,
+        externalStaffRestPercent: input.externalStaffRestPercent ?? 0,
+      },
+      logisticsCosts: input.logisticsCosts ?? [],
+      additionalCosts: input.additionalCosts ?? [],
     });
 
     const executionStatus: Status =
@@ -1260,6 +1315,18 @@ export async function upsertProjectWithAllocations(
       financialNotes: input.financialNotes ?? existingProject?.financialNotes ?? "",
       specialInstructions:
         input.specialInstructions ?? existingProject?.specialInstructions ?? "",
+      restDays: fin.restPeriod.restDays,
+      internalEquipmentRestPercent: fin.restPeriod.sections.internalEquipment.restPercent,
+      externalEquipmentRestPercent: fin.restPeriod.sections.externalEquipment.restPercent,
+      internalEmployeesRestPercent: fin.restPeriod.sections.internalEmployees.restPercent,
+      externalStaffRestPercent: fin.restPeriod.sections.externalStaff.restPercent,
+      originalResourceSellingAmount: fin.originalResourceSelling,
+      restDeductionAmount: fin.restDeductionAmount,
+      netResourceSellingAmount: fin.netResourceSelling,
+      logisticsCosts: fin.logisticsCosts,
+      logisticsCostSubtotal: fin.logisticsCostSubtotal,
+      additionalCosts: fin.additionalCosts,
+      additionalCostSubtotal: fin.additionalCostSubtotal,
       quotationId:
         input.quotationId ??
         existingProject?.quotationId ??
@@ -1376,10 +1443,15 @@ async function persistProjectTransactionPg(
          additional_supplies_cost, additional_supplies_selling,
          payment_terms, internal_notes, financial_notes, special_instructions,
          resource_costs, selling_amount, discount_amount, tax_amount, budget, quotation_id,
-         revision_comments, submission_history, created_by
+         revision_comments, submission_history, created_by,
+         rest_days, internal_equipment_rest_percent, external_equipment_rest_percent,
+         internal_employees_rest_percent, external_staff_rest_percent,
+         original_resource_selling_amount, rest_deduction_amount, net_resource_selling_amount,
+         logistics_costs, logistics_cost_subtotal, additional_costs, additional_cost_subtotal
        ) VALUES (
          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-         $21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43::jsonb,$44::jsonb,$45
+         $21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43::jsonb,$44::jsonb,$45,
+         $46,$47,$48,$49,$50,$51,$52,$53,$54::jsonb,$55,$56::jsonb,$57
        )
        ON CONFLICT (id) DO UPDATE SET
          name = EXCLUDED.name,
@@ -1424,6 +1496,18 @@ async function persistProjectTransactionPg(
          quotation_id = EXCLUDED.quotation_id,
          revision_comments = EXCLUDED.revision_comments,
          submission_history = EXCLUDED.submission_history,
+         rest_days = EXCLUDED.rest_days,
+         internal_equipment_rest_percent = EXCLUDED.internal_equipment_rest_percent,
+         external_equipment_rest_percent = EXCLUDED.external_equipment_rest_percent,
+         internal_employees_rest_percent = EXCLUDED.internal_employees_rest_percent,
+         external_staff_rest_percent = EXCLUDED.external_staff_rest_percent,
+         original_resource_selling_amount = EXCLUDED.original_resource_selling_amount,
+         rest_deduction_amount = EXCLUDED.rest_deduction_amount,
+         net_resource_selling_amount = EXCLUDED.net_resource_selling_amount,
+         logistics_costs = EXCLUDED.logistics_costs,
+         logistics_cost_subtotal = EXCLUDED.logistics_cost_subtotal,
+         additional_costs = EXCLUDED.additional_costs,
+         additional_cost_subtotal = EXCLUDED.additional_cost_subtotal,
          updated_at = CURRENT_TIMESTAMP`,
       [
         project.id,
@@ -1471,6 +1555,18 @@ async function persistProjectTransactionPg(
         JSON.stringify(project.revisionComments ?? []),
         JSON.stringify(project.submissionHistory ?? []),
         logEntry.actorName,
+        project.restDays ?? 0,
+        project.internalEquipmentRestPercent ?? 0,
+        project.externalEquipmentRestPercent ?? 0,
+        project.internalEmployeesRestPercent ?? 0,
+        project.externalStaffRestPercent ?? 0,
+        project.originalResourceSellingAmount ?? 0,
+        project.restDeductionAmount ?? 0,
+        project.netResourceSellingAmount ?? 0,
+        JSON.stringify(project.logisticsCosts ?? []),
+        project.logisticsCostSubtotal ?? 0,
+        JSON.stringify(project.additionalCosts ?? []),
+        project.additionalCostSubtotal ?? 0,
       ],
     );
 
