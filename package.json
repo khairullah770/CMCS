@@ -9,7 +9,11 @@
     "start": "next start -p 3000 -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx lib/migrations/run-migrations.ts",
-    "db:setup": "npm run migrate"
+    "db:setup": "npm run migrate",
+    "db:status": "tsx lib/migrations/run-migrations.ts --status",
+    "db:verify-baseline": "tsx lib/migrations/run-migrations.ts --verify-baseline",
+    "db:baseline-existing": "tsx lib/migrations/run-migrations.ts --baseline-existing",
+    "db:validate-employees": "tsx lib/migrations/validate-employee-backfill.ts"
   },
   "dependencies": {
     "@types/pg": "^8.23.1",

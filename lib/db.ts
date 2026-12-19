@@ -1,33 +1,12 @@
 import { Pool } from 'pg';
+import { isValidDatabaseUrl, resolveDatabaseSslConfig } from './db-config';
 
-// Create a singleton pool instance
-// In Next.js, this ensures we don't create multiple pools during development hot reloads
-let pool: Pool | null = null;
-
-const PLACEHOLDER_DB_HOSTS = new Set([
-  'host',
-  'your-host',
-  'your_host',
-  'db-host',
-  'db_host',
-  'hostname',
-  'placeholder',
-  'example.com',
-]);
+const globalForDb = globalThis as typeof globalThis & {
+  __cmcsPgPool?: Pool;
+};
 
 export function isDatabaseConfigured(): boolean {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) return false;
-  try {
-    const parsed = new URL(connectionString);
-    const hostname = parsed.hostname.toLowerCase();
-    if (!hostname || PLACEHOLDER_DB_HOSTS.has(hostname)) {
-      return false;
-    }
-    return parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:';
-  } catch {
-    return false;
-  }
+  return isValidDatabaseUrl(process.env.DATABASE_URL);
 }
 
 function createMockPool(): Pool {
@@ -44,49 +23,40 @@ function createMockPool(): Pool {
   } as unknown as Pool;
 }
 
-function shouldUseSsl(connectionString: string | undefined): boolean {
-  const explicitSetting = process.env.DATABASE_SSL?.toLowerCase();
-
-  if (explicitSetting === 'true') return true;
-  if (explicitSetting === 'false') return false;
-  if (!connectionString) return false;
-
-  try {
-    const hostname = new URL(connectionString).hostname.toLowerCase();
-    return !['localhost', '127.0.0.1', '::1'].includes(hostname);
-  } catch {
-    return true;
-  }
-}
-
 function getPool(): Pool {
-  if (!pool) {
-    const connectionString = process.env.DATABASE_URL;
+  if (!globalForDb.__cmcsPgPool) {
+    const connectionString = process.env.DATABASE_URL?.trim();
 
     if (!isDatabaseConfigured() || !connectionString) {
-      pool = createMockPool();
-      return pool;
+      globalForDb.__cmcsPgPool = createMockPool();
+      return globalForDb.__cmcsPgPool;
     }
 
+    const parsedTimeout = Number(process.env.DATABASE_CONNECT_TIMEOUT_MS);
+    const connectionTimeoutMillis =
+      Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 5000;
+
     try {
-      pool = new Pool({
+      const createdPool = new Pool({
         connectionString,
-        ssl: shouldUseSsl(connectionString),
+        ssl: resolveDatabaseSslConfig(connectionString),
         max: 20, // Maximum number of clients in the pool
         idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
-        connectionTimeoutMillis: 2000, // Return an error after 2 seconds if connection can't be established
+        connectionTimeoutMillis,
       });
 
       // Handle pool errors
-      pool.on('error', (err) => {
+      createdPool.on('error', (err) => {
         console.error('Unexpected error on idle client', err);
       });
+
+      globalForDb.__cmcsPgPool = createdPool;
     } catch {
-      pool = createMockPool();
+      globalForDb.__cmcsPgPool = createMockPool();
     }
   }
 
-  return pool;
+  return globalForDb.__cmcsPgPool;
 }
 
 // Export the pool getter
@@ -100,5 +70,34 @@ export async function query<T = any>(text: string, params?: any[]): Promise<T[]>
     return result.rows;
   } finally {
     client.release();
+  }
+}
+
+export async function checkDatabaseHealth(): Promise<{
+  configured: boolean;
+  connected: boolean;
+  error?: string;
+}> {
+  if (!isDatabaseConfigured()) {
+    return {
+      configured: false,
+      connected: false,
+      error: 'DATABASE_URL is missing or uses a placeholder host.',
+    };
+  }
+  try {
+    const client = await db.connect();
+    try {
+      await client.query('SELECT 1');
+      return { configured: true, connected: true };
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    return {
+      configured: true,
+      connected: false,
+      error: err instanceof Error ? err.message : 'Unknown database connection error',
+    };
   }
 }
